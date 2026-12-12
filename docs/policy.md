@@ -8,7 +8,8 @@ written in Aiken. It checks one thing, and everything it does not check is liste
 
 - **Post** tips: the transaction donates the fee to the treasury once for each tip asset unit it
   mints, and the policy accepts it.
-- **Burn** a tip: the transaction burns the unit and donates nothing, and the policy accepts it.
+- **Burn** a tip: the transaction burns the unit and donates nothing. A burn runs the policy, so the
+  transaction carries the policy's witness; the policy accepts it without a donation.
 - **Post and burn together**: the burned units do not pay and do not offset anything.
 
 ```mermaid
@@ -32,10 +33,10 @@ different fee is a different policy, so a different tip board.
 
 | Not checked | Why it is safe to leave out |
 |---|---|
-| The asset name: any name, any length, empty included | A tip is identified by its own output. The name is the hash of the target, computed by the command-line tool and by readers, and a reader ignores tips that do not check out |
+| The asset name | The ledger itself limits an asset name to 0 to 32 bytes and the policy reads no name. A tip is identified by its own output. The name is the hash of the target, computed by the command-line tool and by readers, and a reader ignores tips that do not check out |
 | Where the minted units go, and whether their outputs carry a datum | How a reader counts outputs that bundle several units or hold one without a datum is settled by the command-line read, not by the policy, which cannot prevent such outputs |
 | Units burned in the same transaction | A burn is free; it neither pays for units minted nor offsets their fee |
-| The holder's authorization to edit, hand over or burn | Spending an output already needs its owner; no script of the tip board runs for those |
+| The holder's authorization to edit, hand over or burn | Spending an output already needs its owner. An edit and a hand-over run no tip board script; a burn runs this policy, which checks only the donation |
 
 ## Stories
 
@@ -89,18 +90,30 @@ flowchart TB
   accepted equal donation turned refused, burned units counted, the donation ignored, the fee charged
   once, an entry counted as one unit, and others) and requires each to fail a test.
 
-One command runs all of it: `nix run .#policy-check`.
+Two commands cover it. `nix run .#lean-check` builds the Lean model and every theorem above and checks
+that they use only the standard axioms. `nix run .#policy-check` regenerates the vectors from the
+Lean driver and compares them with the committed module, runs the Aiken tests, rebuilds the blueprint
+and compares it, and runs the mutants of the validator. It does not build the policy theorems.
 
 ## What it costs
 
-Execution units as `aiken check` reports them for a post that pays exactly the fee, under one
-distinct asset name per tip. The test rows include building the transaction's mint, which a ledger
-supplies for free, so the policy's own cost is the test row minus the setup row.
+Execution units as `aiken check` reports them, for a post that pays exactly the fee, under one
+distinct asset name per tip. Each row is exactly what its test does, and no figure here is the cost
+of the policy alone.
 
-| Tips posted | Memory, test | Memory, setup | Memory, policy | CPU steps, test | CPU steps, setup | CPU steps, policy |
-|---|---|---|---|---|---|---|
-| 1 | 63.52 K | 19.80 K | 43.72 K | 20.00 M | 5.80 M | 14.20 M |
-| 3 | 146.75 K | 92.79 K | 53.96 K | 43.76 M | 26.30 M | 17.46 M |
-| 10 | 669.80 K | 579.94 K | 89.86 K | 191.90 M | 163.04 M | 28.86 M |
+- **Handler test**: builds the mint, builds a transaction around it, and calls the validator's mint
+  handler on that transaction (`cost_1_tip`, `cost_3_tips`, `cost_10_tips`).
+- **Mint-building test**: builds the same mint and checks that it is not empty, without a transaction
+  and without calling the handler (`setup_1_tip`, `setup_3_tips`, `setup_10_tips`).
 
-Costs on a network and the reference scripts that carry the policy are not part of this page.
+| Tips posted | Handler test, memory | Handler test, CPU steps | Mint-building test, memory | Mint-building test, CPU steps |
+|---|---|---|---|---|
+| 1 | 63.52 K | 20.00 M | 19.80 K | 5.80 M |
+| 3 | 146.75 K | 43.76 M | 92.79 K | 26.30 M |
+| 10 | 669.80 K | 191.90 M | 579.94 K | 163.04 M |
+
+The handler test is called directly with a transaction value, so it never runs the compiled script's
+decoding of a script context, and the mint-building test differs from it in more than the call. Most
+of the handler test's cost at ten tips is the building of the mint, which a ledger supplies for free;
+how much the script costs inside a real transaction is not measured here. Costs on a network and the
+reference scripts that carry the policy are not part of this page.
