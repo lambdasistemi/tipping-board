@@ -44,6 +44,36 @@
         pkgs.bash
         pkgs.git
       ];
+      aikenStandardLibrary = pkgs.fetchFromGitHub {
+        owner = "aiken-lang";
+        repo = "stdlib";
+        rev = "v2.2.0";
+        hash = "sha256-BDaM+JdswlPasHsI03rLl4OR7u5HsbAd3/VFaoiDTh4=";
+      };
+      aikenFuzz = pkgs.fetchFromGitHub {
+        owner = "aiken-lang";
+        repo = "fuzz";
+        rev = "v2";
+        hash = "sha256-aUsH/aRlU0GgOXAzMej2TPa/OBSMy5PiF7Vo/S/a+jU=";
+      };
+      policyDependencies = pkgs.runCommand "policy-dependencies" { } ''
+        mkdir -p $out
+        cp -r ${aikenStandardLibrary} $out/aiken-lang-stdlib
+        cp -r ${aikenFuzz} $out/aiken-lang-fuzz
+        cat > $out/packages.toml <<'EOF'
+        [[packages]]
+        name = "aiken-lang/stdlib"
+        version = "v2.2.0"
+        requirements = []
+        source = "github"
+
+        [[packages]]
+        name = "aiken-lang/fuzz"
+        version = "v2"
+        requirements = []
+        source = "github"
+        EOF
+      '';
       app = name: script:
         pkgs.writeShellApplication {
           inherit name;
@@ -52,6 +82,14 @@
         };
       leanCheck = app "lean-check" "scripts/check-lean.sh";
       simulatorCheck = app "simulator-check" "scripts/check-simulator.sh";
+      policyCheck = pkgs.writeShellApplication {
+        name = "policy-check";
+        runtimeInputs = leanTools ++ [
+          pkgs.aiken
+          pkgs.util-linux
+        ];
+        text = "exec bash scripts/check-policy.sh ${policyDependencies} \"$@\"";
+      };
       sandboxed = name: program:
         pkgs.runCommand name { } ''
           cp -r ${self} work
@@ -64,20 +102,23 @@
     in
     {
       devShells.${system} = {
-        default = pkgs.mkShell { packages = leanTools; };
+        default = pkgs.mkShell { packages = leanTools ++ [ pkgs.aiken pkgs.util-linux ]; };
         docs = docsShell;
       };
       packages.${system} = {
         lean-check = leanCheck;
         simulator-check = simulatorCheck;
+        policy-check = policyCheck;
       };
       apps.${system} = {
         lean-check = { type = "app"; program = pkgs.lib.getExe leanCheck; };
         simulator-check = { type = "app"; program = pkgs.lib.getExe simulatorCheck; };
+        policy-check = { type = "app"; program = pkgs.lib.getExe policyCheck; };
       };
       checks.${system} = {
         lean = sandboxed "lean" leanCheck;
         simulator = sandboxed "simulator" simulatorCheck;
+        policy = sandboxed "policy" policyCheck;
       };
     };
 }

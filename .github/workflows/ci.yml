@@ -25,6 +25,7 @@ jobs:
           nix build --quiet
           .#lean-check
           .#simulator-check
+          .#policy-check
           .#devShells.x86_64-linux.default.inputDerivation
           .#devShells.x86_64-linux.docs.inputDerivation
 
@@ -53,3 +54,16 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Corpus, page, gates and mutant ledger
         run: nix run --quiet .#simulator-check
+
+  policy:
+    name: Minting policy
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Vectors, tests, blueprint and mutants of the minting policy
+        run: nix run --quiet .#policy-check

@@ -1,4 +1,5 @@
 import TipBoard.Support
+import TipBoard.Policy
 import Lean
 import Std.Data.HashMap
 
@@ -295,10 +296,83 @@ def story (ix0 : Index) (raw : Json) : Except String (Index × Json) := do
   pure (ixF, Json.mkObj [("id", jNat id), ("slug", jStr slug), ("title", jStr title),
     ("goal", jStr goal), ("cells", toJson cellJson), ("final", jNat fin), ("forks", toJson forks)])
 
+/-! ### The minting policy vectors -/
+
+structure PolicyCase where
+  label : String
+  fee : Nat
+  mint : Mint
+  donation : Option Nat
+
+def PolicyCase.accepted (c : PolicyCase) : Bool := policyAccepts c.fee c.mint c.donation
+
+def entryJson (e : AssetName × Int) : Json :=
+  Json.mkObj [("name", jStr e.1), ("quantity", toJson e.2)]
+
+def policyCaseJson (c : PolicyCase) : Json :=
+  Json.mkObj [("label", jStr c.label), ("fee", jNat c.fee), ("mint", toJson (c.mint.map entryJson)),
+    ("donation", match c.donation with | none => Json.null | some d => jNat d),
+    ("accepted", toJson c.accepted)]
+
+def policyFee : Nat := 1000000
+
+def thirtyTwoBytes : String := "abcdefghijklmnopqrstuvwxyz012345"
+
+def policyStories : List PolicyCase :=
+  let f := policyFee
+  [⟨"post one tip", f, [("tip", 1)], some f⟩,
+   ⟨"post one tip overpaying", f, [("tip", 1)], some (f + 7)⟩,
+   ⟨"post one tip one lovelace short", f, [("tip", 1)], some (f - 1)⟩,
+   ⟨"post one tip without a donation field", f, [("tip", 1)], none⟩,
+   ⟨"post three tips paying two fees", f, [("a", 1), ("b", 1), ("c", 1)], some (2 * f)⟩,
+   ⟨"post three tips paying three fees", f, [("a", 1), ("b", 1), ("c", 1)], some (3 * f)⟩,
+   ⟨"post three tips under one name paying two fees", f, [("tip", 3)], some (2 * f)⟩,
+   ⟨"post three tips under one name paying three fees", f, [("tip", 3)], some (3 * f)⟩,
+   ⟨"burn one tip without a donation", f, [("tip", -1)], none⟩,
+   ⟨"burn one tip with a donation", f, [("tip", -1)], some 5⟩,
+   ⟨"burn two and post one paying the fee", f, [("old", -2), ("new", 1)], some f⟩,
+   ⟨"burn two and post one one lovelace short", f, [("old", -2), ("new", 1)], some (f - 1)⟩,
+   ⟨"a free tip board posts without a donation", 0, [("a", 1), ("b", 4)], none⟩,
+   ⟨"a free tip board posts with a donation", 0, [("a", 1)], some 3⟩,
+   ⟨"post under an empty name", f, [("", 1)], some f⟩,
+   ⟨"post under a short name", f, [("t", 1)], some f⟩,
+   ⟨"post under a name of thirty-two bytes", f, [(thirtyTwoBytes, 1)], some f⟩,
+   ⟨"post under an empty name one lovelace short", f, [("", 1)], some (f - 1)⟩]
+
+def policyFees : List Nat := [0, 1, 1000000, 2500000]
+
+def policyShapes : List (List Int) :=
+  [[1], [2], [3], [10], [-1], [-3], [1, 1], [1, 1, 1], [2, 1], [1, -1], [2, -3], [3, -2], [-1, -1],
+   [5, 1, -4]]
+
+def namedMint (quantities : List Int) : Mint :=
+  (quantities.zipIdx).map fun (q, i) => (s!"name{i}", q)
+
+def policyDonations (fee units : Nat) : List (Option Nat) :=
+  let exact := fee * units
+  let candidates : List (Option Nat) :=
+    [none, some 0, some (exact - 1), some exact, some (exact + 1), some (exact + 7)]
+  candidates.foldl (fun acc c => if acc.contains c then acc else acc ++ [c]) []
+
+def policyGrid : List PolicyCase :=
+  policyFees.flatMap fun fee =>
+    policyShapes.flatMap fun shape =>
+      let mint := namedMint shape
+      (policyDonations fee (unitsMinted mint)).map fun donation =>
+        ⟨s!"fee {fee}; quantities {shape}; donation {repr donation}", fee, mint, donation⟩
+
+def policyVectors : Json :=
+  Json.mkObj [("schema", toJson "tip-board.policy-vectors"), ("version", toJson (1 : Nat)),
+    ("stories", toJson (policyStories.map policyCaseJson)),
+    ("grid", toJson (policyGrid.map policyCaseJson))]
+
 end TipBoardDriver
 
 open TipBoardDriver in
 def main (args : List String) : IO Unit := do
+  if args.headD "" == "policy-vectors" then
+    IO.println policyVectors.compress
+    return
   let directory : System.FilePath := args.headD "../simulator/tip-board-scenarios"
   let entries ← directory.readDir
   let names := (entries.toList.map (fun entry => entry.fileName)).filter (·.endsWith ".json")

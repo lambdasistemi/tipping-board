@@ -7,3 +7,5 @@ site/
 node_modules/
 .playwright-mcp/
 __pycache__/
+onchain/build/
+onchain/home/
