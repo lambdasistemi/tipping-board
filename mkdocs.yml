@@ -35,5 +35,6 @@ nav:
   - Design: design.md
   - The model: model.md
   - The minting policy: policy.md
+  - The command line: command-line.md
   - Simulator: simulator.md
   - Tip board simulator page: simulator/tip-board/index.html

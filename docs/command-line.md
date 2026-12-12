@@ -1,0 +1,94 @@
+# The command line
+
+## Who this is for
+
+You want to post, edit, hand over or burn a tip from a terminal, or read the tips about an identifier
+without a wallet. `tip-board` builds each write as an unsigned bundle and never holds a key. Your wallet
+signs the bundle offline, and the signed bundle is submitted.
+
+- **Post** one or more tips about an identifier, each to the address you name, paying the tip board's fee.
+- **Edit** the content of a tip you hold, or **hand it over** to another address.
+- **Burn** a tip you hold.
+- **Read** the tips about an identifier, with no wallet at all.
+- **Ask for changes**: what happened to the tips about an identifier after a block height.
+
+```mermaid
+sequenceDiagram
+  participant U as You
+  participant T as tip-board
+  participant P as The provider
+  participant W as Your wallet (offline)
+  U->>T: post, edit, hand-over or burn
+  T->>P: reads the outputs it needs
+  T-->>U: an unsigned bundle file
+  U->>W: wallet sign the bundle
+  W-->>U: witness files
+  U->>T: submit the bundle with the witnesses
+  T->>P: sends the signed transaction
+  U->>T: read the tips about the identifier
+  T->>P: the unspent outputs holding the tip asset
+  P-->>T: the outputs
+  T-->>U: one line per tip
+```
+
+## What you need
+
+- The provider: a Koios-shaped service and the network it serves, given to every command that reads or sends as
+  `--koios-url URL --network-magic N`. A token file (`--koios-token-file`) and the pinned network time files
+  (`--network-time`) are optional.
+- A wallet that signs bundles offline: `singular wallet sign` signs the bundle `tip-board` writes, and
+  `singular submit` or `tip-board submit` sends it. No command of `tip-board` takes a key, a key file or a
+  passphrase.
+- The fee of the tip board you use: the policy is the committed blueprint applied to that fee, so a different
+  fee is a different tip board.
+
+## The commands
+
+| Command | What it does |
+|---|---|
+| `tip-board policy --fee N` | prints the policy id for the fee N; refuses a negative fee |
+| `tip-board post --fee N --about ID --output ADDRESS=FILE ... --donation D --wallet-address A --bundle OUT` | mints one tip per `--output`, each to its address with the content of its file, donating D; the wallet at A funds the post and signs |
+| `tip-board edit --tip TXID#INDEX --content FILE --bundle OUT` | recreates the tip with the new content, for the same holder |
+| `tip-board hand-over --tip TXID#INDEX --to ADDRESS --bundle OUT` | recreates the tip at ADDRESS with the same content |
+| `tip-board burn --fee N --tip TXID#INDEX --bundle OUT` | burns the tip's unit; no donation; refused when the policy for N is not the tip's |
+| `tip-board read --fee N --about ID` | lists the tips about ID: output reference, holder address, content |
+| `tip-board changes --fee N --about ID --since HEIGHT` | lists what happened to the tips about ID in blocks after HEIGHT: block height, transaction, post, edit, hand-over or burn |
+| `tip-board submit BUNDLE --witnesses FILE ...` | sends a bundle once its witnesses are made |
+
+The identifier is hashed with blake2b-256 to give the tip asset's name, so the same identifier always finds the
+same tips. A tip is the content as an inline datum on an output that holds the tip asset.
+
+## What the tool refuses
+
+- A post whose donation is below the fee times its outputs: the tool says "the treasury donation is below the
+  fee for the tips posted" and builds nothing.
+- An edit, hand-over or burn of an output that is not live, or whose holder is a script address.
+- An edit, hand-over or burn signed by a wallet that does not hold the tip: `singular wallet sign` refuses it
+  because the wallet's address is not among the bundle's signers, and writes nothing. The bundle names the enterprise
+  address of the holder's payment key as its signer, so a holder at a base address signs with the same vault.
+
+Beyond the tool, the ledger is the authority: a post that donates too little and is built outside the tool is
+refused when it is submitted.
+
+## What a read counts
+
+One tip is one unspent output that holds the tip asset and carries an inline datum, whatever its number of
+units. An output that holds the asset with no datum, or with only a datum hash, is not a tip and is ignored. An
+output that bundles several units counts once.
+
+## What is not proved
+
+The provider answers a read by asset, without a proof that the list is complete or that it is the chain's
+answer. Until a proved index by asset is delivered, treat a read as a claim by the provider, and check what a
+tip points to as [the design](design.md) says. A change list is read from the provider's history of the asset
+in the same way.
+
+## How it is held to the model
+
+On a development chain every story of [the stories page](stories.md) that the commands can express is played:
+each step is built by the tool, signed by a wallet's vault with `singular wallet sign` and submitted, and after
+each step `tip-board read` is mapped to the model's board and compared with the board the Lean driver computes
+for that step. The unit tests cover the hashing, the counting over every output shape, the refusals, the range
+asked of the history, the classification of each change, the bundle and the absence of any key option, and a
+set of mutants of the reader each fails a test. `nix run .#offchain-check` runs the first, and
+`nix run .#journey-check` the second; each is a job of the repository's continuous integration.
