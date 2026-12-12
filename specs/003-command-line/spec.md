@@ -28,7 +28,7 @@ and the signed bundle is submitted. Anyone reads tips with no wallet at all.
 | Command | Does | Signs |
 |---|---|---|
 | `tip-board policy --fee N` | prints the policy id and script for fee N; refuses N < 0 | no |
-| `tip-board post --fee N --about ID --content FILE [--copies K] --donation D --wallet-address A --bundle OUT` | mints K tip assets named hash(ID), each in its own output to A with the content as inline datum, donating D | bundle |
+| `tip-board post --fee N --about ID --content FILE [--to ADDRESS]... --donation D --wallet-address A --bundle OUT` | mints one tip asset named hash(ID) per `--to` (default: one, to A), each in its own output to that address with the content as inline datum, donating D; A funds and signs | bundle |
 | `tip-board edit --tip TXIN --content FILE --bundle OUT` | spends the tip output and recreates it with the new content, same holder and asset | bundle |
 | `tip-board hand-over --tip TXIN --to ADDRESS --bundle OUT` | spends the tip output and recreates it at ADDRESS, same content and asset | bundle |
 | `tip-board burn --tip TXIN --bundle OUT` | spends the tip output and burns its unit, no donation | bundle |
