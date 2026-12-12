@@ -1,0 +1,65 @@
+# The tip board command-line tool
+
+Part of issue 1. Builds on the tip board model (`specs/001-tip-board`, `lean/TipBoard`) and the minting policy
+(`specs/002-tip-asset-policy`, `onchain/`).
+
+## What a user gets
+
+`tip-board`, a command-line tool to post, edit, hand over and burn tips and to read every tip about an identifier.
+A writer never gives the tool a key: each write produces an unsigned bundle that the writer's wallet signs offline,
+and the signed bundle is submitted. Anyone reads tips with no wallet at all.
+
+## Decisions (2026-12-12)
+
+- One wallet, one ledger-provider interface and external signing, as the other chain tools of this project:
+  Singular's `singular-ledger-provider` interface (reads through `OutputQuery`), its Koios backend
+  (`koios-ledger-provider`) chosen only when the provider is constructed, and Singular's bundle format, signed with
+  `singular wallet sign` and submitted with `singular submit` (or the tool's own `submit`, which must accept the same
+  files).
+- The tip asset name of an identifier is the blake2b-256 hash of the identifier's UTF-8 bytes (32 bytes).
+- The tool refuses a negative fee; the policy is the committed blueprint applied to the fee.
+- What counts as one tip (A-012, A-013): one per unspent output holding the tip asset that carries an inline datum,
+  whatever its unit count; outputs holding the asset without an inline datum are ignored.
+- Reads are unproved: the provider answers by asset without a proof until the Lockness asset index is delivered. The
+  tool says so in its help and its docs.
+
+## Commands
+
+| Command | Does | Signs |
+|---|---|---|
+| `tip-board policy --fee N` | prints the policy id and script for fee N; refuses N < 0 | no |
+| `tip-board post --fee N --about ID --content FILE [--copies K] --donation D --wallet-address A --bundle OUT` | mints K tip assets named hash(ID), each in its own output to A with the content as inline datum, donating D | bundle |
+| `tip-board edit --tip TXIN --content FILE --bundle OUT` | spends the tip output and recreates it with the new content, same holder and asset | bundle |
+| `tip-board hand-over --tip TXIN --to ADDRESS --bundle OUT` | spends the tip output and recreates it at ADDRESS, same content and asset | bundle |
+| `tip-board burn --tip TXIN --bundle OUT` | spends the tip output and burns its unit, no donation | bundle |
+| `tip-board read --fee N --about ID` | lists every tip about ID: output reference, holder address, content | no |
+| `tip-board submit SIGNED` | submits a signed bundle | no |
+
+The tool may warn before building a post whose donation is below the fee, but the chain is the authority: a bundle
+built with `--force-donation` below the fee is refused by the ledger, and that refusal is a tested story.
+
+## Stories (the model's names)
+
+| Story | Then |
+|---|---|
+| A controller posts a tip about its own identifier | `read` shows one tip, held by the poster |
+| A post whose donation is below the fee is refused | the ledger refuses the transaction; `read` shows nothing new |
+| The holder edits its tip | `read` shows the new content, same holder |
+| An edit by anyone but the holder is refused | the bundle cannot be signed by another wallet's vault (it is not among the signers) |
+| The holder hands its tip over | `read` shows the new holder; the new holder can edit it |
+| The holder burns its tip | `read` shows nothing; no donation was needed |
+| Two tips about one target | `read` shows both; editing one leaves the other |
+| A bundled output and a datum-less output | `read` counts the bundled output as one tip and ignores the datum-less one |
+
+## Invariants
+
+- **The tool builds what the model accepts:** on a development chain, every story above ends with `read`, mapped to
+  the model's board (holder, asset name, content), equal to the board the Lean driver computes for that story.
+- **Refusals come from the chain:** the underpaid post and the non-holder edit are refused by the ledger or the
+  signer, never only by the tool.
+- **Counting:** the read's count follows the rule above for every output shape.
+- **No key in the tool:** no command takes a signing key or a passphrase.
+
+## Out of scope
+
+Preprod runs (the next item of issue 1), the hunter, proofs of the read.
