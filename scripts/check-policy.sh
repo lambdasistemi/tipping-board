@@ -4,7 +4,7 @@ dependencies=${1:?the staged dependencies of the policy project}
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-export HOME="$work/home" NO_COLOR=1
+export HOME="$work/home" NO_COLOR=1 SHELL="$(command -v bash)"
 mkdir -p "$HOME"
 
 stage() {
