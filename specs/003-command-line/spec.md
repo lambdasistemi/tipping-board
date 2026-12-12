@@ -43,15 +43,20 @@ at a script address cannot be edited, handed over or burned by this tool, and th
 The bundled-output story compares the read with the board the Lean driver computes for a post of one output with the
 holder, asset name and content the fixture was asked to build; the datum-less output contributes nothing.
 
-The tool may warn before building a post whose donation is below the fee, but the chain is the authority: a bundle
-built with `--force-donation` below the fee is refused by the ledger, and that refusal is a tested story.
+The tool refuses to build a post whose donation is below the fee times its outputs, naming the policy's refusal ("the
+treasury donation is below the fee for the tips posted"). The chain stays the authority: the journey also submits an
+underpaid post built outside the tool, with fixed execution units so no local evaluation stops it, and the ledger
+must refuse it.
+
+Every expected board of the journey, including the history story's extended trace, is computed by the Lean driver
+from a scenario file of the journey's own (kept apart from the simulator's scenarios), never chosen by its shape.
 
 ## Stories (the model's names)
 
 | Story | Then |
 |---|---|
 | A controller posts a tip about its own identifier | `read` shows one tip, held by the poster |
-| A post whose donation is below the fee is refused | the ledger refuses the transaction; `read` shows nothing new |
+| A post whose donation is below the fee is refused | the tool refuses to build it; an underpaid transaction built outside the tool is refused by the ledger; `read` shows nothing new |
 | The holder edits its tip | `read` shows the new content, same holder |
 | An edit by anyone but the holder is refused | the bundle cannot be signed by another wallet's vault (it is not among the signers) |
 | The holder hands its tip over | `read` shows the new holder; the new holder can edit it |
