@@ -1,0 +1,9 @@
+.lake/
+lean/.lake/
+lean/build.log
+result
+result-*
+site/
+node_modules/
+.playwright-mcp/
+__pycache__/

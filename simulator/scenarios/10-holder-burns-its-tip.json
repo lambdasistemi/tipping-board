@@ -1,0 +1,115 @@
+{
+ "id": 10,
+ "slug": "holder-burns-its-tip",
+ "title": "The holder burns its tip",
+ "goal": "A burn removes the tip and its asset. Nothing is split and nothing is refunded: the holder keeps the output's own value, as with any output.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The Root's wallet posts its tip.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "note": "The holder burns it, with no donation.",
+   "move": {
+    "kind": "burn",
+    "ref": 0,
+    "donation": 0
+   },
+   "evidence": {
+    "authorizes": [
+     "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+    ]
+   },
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "donation",
+   "title": "a burn that donates something",
+   "at": 1,
+   "steps": [
+    {
+     "note": "A donation does no harm and buys nothing: the burn does not read it.",
+     "move": {
+      "kind": "burn",
+      "ref": 0,
+      "donation": 1000000
+     },
+     "evidence": {
+      "authorizes": [
+       "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+      ]
+     },
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "missing",
+   "title": "a tip that is not there",
+   "at": 1,
+   "steps": [
+    {
+     "note": "Tip nine does not exist: there is nothing to burn.",
+     "move": {
+      "kind": "burn",
+      "ref": 9,
+      "donation": 0
+     },
+     "evidence": {
+      "authorizes": [
+       "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+      ]
+     },
+     "expect": {
+      "refused": "no such tip"
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "holder-burns-its-tip.burn_by_the_holder_needs_no_donation",
+   "tie": {
+    "theorem": "burn_by_the_holder_needs_no_donation"
+   }
+  },
+  {
+   "id": "holder-burns-its-tip.burn_does_not_read_the_donation",
+   "tie": {
+    "theorem": "burn_does_not_read_the_donation"
+   }
+  },
+  {
+   "id": "holder-burns-its-tip.burned_tip_is_gone",
+   "tie": {
+    "theorem": "burned_tip_is_gone"
+   }
+  }
+ ],
+ "punchline": null
+}

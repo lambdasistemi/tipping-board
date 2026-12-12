@@ -1,0 +1,115 @@
+{
+ "id": 6,
+ "slug": "holder-edits-its-tip",
+ "title": "The holder edits its tip's content",
+ "goal": "An edit is an ordinary wallet transaction by the holder; the tip keeps its asset and its holder.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The Root's wallet posts its tip.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "note": "The holder replaces the URL with a witness URL, a day later.",
+   "move": {
+    "kind": "edit",
+    "ref": 0,
+    "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://102.37.159.99:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/witness\",\"date\":\"2026-12-12T09:00:00.000000+00:00\"}"
+   },
+   "evidence": {
+    "authorizes": [
+     "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+    ]
+   },
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "free-text",
+   "title": "any new content",
+   "at": 1,
+   "steps": [
+    {
+     "note": "New content that is no OOBI at all is accepted too: the board does not read it.",
+     "move": {
+      "kind": "edit",
+      "ref": 0,
+      "content": "free text"
+     },
+     "evidence": {
+      "authorizes": [
+       "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+      ]
+     },
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "missing",
+   "title": "a tip that is not there",
+   "at": 1,
+   "steps": [
+    {
+     "note": "Tip nine does not exist: there is nothing to edit.",
+     "move": {
+      "kind": "edit",
+      "ref": 9,
+      "content": "x"
+     },
+     "evidence": {
+      "authorizes": [
+       "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+      ]
+     },
+     "expect": {
+      "refused": "no such tip"
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "holder-edits-its-tip.edit_with_any_content_replaces",
+   "tie": {
+    "theorem": "edit_with_any_content_replaces"
+   }
+  },
+  {
+   "id": "holder-edits-its-tip.accepted_edit_changes_only_the_content",
+   "tie": {
+    "theorem": "accepted_edit_changes_only_the_content"
+   }
+  },
+  {
+   "id": "holder-edits-its-tip.action_on_a_missing_tip_refused",
+   "tie": {
+    "theorem": "action_on_a_missing_tip_refused"
+   }
+  }
+ ],
+ "punchline": null
+}

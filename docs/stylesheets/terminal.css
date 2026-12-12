@@ -1,0 +1,31 @@
+/* Keep the reading column and navigation usable on phones as well as desktops. */
+body { padding-top: 1.5rem; }
+.container { max-width: 90rem; }
+.terminal-mkdocs-main-grid > * { min-width: 0; }
+#terminal-mkdocs-main-content { overflow-wrap: anywhere; }
+#terminal-mkdocs-main-content table { display: block; overflow-x: auto; }
+#tip-board-navigation { margin-bottom: 1.5rem; }
+#tip-board-navigation summary { cursor: pointer; padding: 0.75rem 0; }
+/* Top-bar controls are icons with no border; the words live in the label and the tooltip. */
+.top-icon {
+  color: var(--font-color); background: transparent; border: 0; padding: 0.4rem; margin: 0;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; font: inherit; line-height: 1;
+}
+.top-icon:hover { color: var(--primary-color); }
+.top-icon:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.top-icon[hidden] { display: none; }
+#tip-board-palette-toggle .icon-sun { display: none; }
+[data-tip-board-palette="dark"] #tip-board-palette-toggle .icon-sun { display: inline; }
+[data-tip-board-palette="dark"] #tip-board-palette-toggle .icon-moon { display: none; }
+.terminal-menu ul { gap: 1rem; }
+.terminal-menu a { display: inline-block; padding: 0.5rem 0; }
+@media (min-width: 70em) {
+  .terminal-mkdocs-main-grid { grid-template-columns: minmax(13rem, 1fr) minmax(0, 4.5fr); }
+}
+@media (max-width: 30em) {
+  .terminal-nav { align-items: flex-start; }
+  .terminal-menu ul { flex-direction: row; align-items: center; }
+}
+pre.mermaid { overflow-x: auto; background: transparent; border: 0; }
+.mermaid, .mermaid * { overflow-wrap: normal; word-break: normal; }
+pre.mermaid svg { max-width: none !important; height: auto; }

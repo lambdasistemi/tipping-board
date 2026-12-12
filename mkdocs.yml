@@ -1,0 +1,38 @@
+site_name: tip board
+site_description: Anonymous tips about identifiers, posted on Cardano for a fee and held in wallets
+site_url: !ENV [MKDOCS_SITE_URL, "https://lambdasistemi.github.io/tipping-board/"]
+repo_url: https://github.com/lambdasistemi/tipping-board
+docs_dir: docs
+
+hooks:
+  - docs/hooks/asset_versions.py
+
+theme:
+  name: terminal
+  custom_dir: overrides
+  palette: default
+  features:
+    - footer.prev_next
+    - navigation.top.cursor_animation.hide
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - tables
+
+extra_javascript:
+  - javascripts/mermaid-init.js
+extra_css:
+  - stylesheets/terminal.css
+
+nav:
+  - Home: index.md
+  - Stories: stories.md
+  - Design: design.md
+  - The model: model.md
+  - Simulator: simulator.md
+  - Tip board simulator page: simulator/tip-board/index.html

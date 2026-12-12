@@ -1,0 +1,116 @@
+{
+ "id": 8,
+ "slug": "a-tip-that-is-not-an-oobi-is-accepted",
+ "title": "A tip whose content is not an OOBI is accepted",
+ "goal": "The board judges nothing about the content: a malformed date, an unknown scheme, a target that does not match the asset name, or free text..",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "A tip whose date is no date: accepted.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"yesterday\"}"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "scheme",
+   "title": "an unknown scheme",
+   "at": 0,
+   "steps": [
+    {
+     "note": "A URL with an unknown scheme: accepted.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"ftp://example.invalid/oobi\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "mismatch",
+   "title": "a target that does not match the asset name",
+   "at": 0,
+   "steps": [
+    {
+     "note": "The asset name is the hash of another identifier: accepted.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+        "name": "hash-of-EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "text",
+   "title": "free text",
+   "at": 0,
+   "steps": [
+    {
+     "note": "Free text: accepted.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "free text"
+       }
+      ],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "a-tip-that-is-not-an-oobi-is-accepted.outcome_does_not_depend_on_the_content",
+   "tie": {
+    "theorem": "outcome_does_not_depend_on_the_content"
+   }
+  }
+ ],
+ "punchline": null
+}

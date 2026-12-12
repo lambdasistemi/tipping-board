@@ -1,0 +1,76 @@
+{
+ "id": 11,
+ "slug": "a-burn-by-anyone-but-the-holder-is-refused",
+ "title": "A burn by anyone but the holder is refused",
+ "goal": "Only the holder burns a tip.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The Root's wallet posts its tip.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "note": "Another wallet tries to burn it: the holder did not authorize.",
+   "move": {
+    "kind": "burn",
+    "ref": 0,
+    "donation": 0
+   },
+   "evidence": {
+    "authorizes": [
+     "e356472f3c78b4bd1170ccb51984fb7ae2e7e096aa44336ba2ed755a"
+    ]
+   },
+   "expect": {
+    "refused": "the holder did not authorize"
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "nobody",
+   "title": "no authorization at all",
+   "at": 1,
+   "steps": [
+    {
+     "note": "No authorization: refused for the same reason.",
+     "move": {
+      "kind": "burn",
+      "ref": 0,
+      "donation": 0
+     },
+     "evidence": {},
+     "expect": {
+      "refused": "the holder did not authorize"
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "a-burn-by-anyone-but-the-holder-is-refused.only_the_holder_edits_hands_over_or_burns",
+   "tie": {
+    "theorem": "only_the_holder_edits_hands_over_or_burns"
+   }
+  }
+ ],
+ "punchline": null
+}

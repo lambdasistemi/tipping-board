@@ -1,0 +1,116 @@
+{
+ "id": 4,
+ "slug": "a-post-below-the-fee-is-refused",
+ "title": "A post whose donation is below the fee is refused",
+ "goal": "Posting costs a fee, donated to the treasury. A tip nobody paid for is not posted.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The donation is one lovelace short of the fee.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 999999
+   },
+   "evidence": {},
+   "expect": {
+    "refused": "the treasury donation is below the fee for the tips posted"
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "nothing",
+   "title": "no donation at all",
+   "at": 0,
+   "steps": [
+    {
+     "note": "No donation: refused for the same reason.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 0
+     },
+     "evidence": {},
+     "expect": {
+      "refused": "the treasury donation is below the fee for the tips posted"
+     }
+    }
+   ]
+  },
+  {
+   "id": "paid",
+   "title": "the fee paid",
+   "at": 0,
+   "steps": [
+    {
+     "note": "The same tip with the whole fee is posted.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty",
+   "title": "a post of nothing",
+   "at": 0,
+   "steps": [
+    {
+     "note": "A post that creates no tip is refused, whatever it donates.",
+     "move": {
+      "kind": "post",
+      "outs": [],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "refused": "nothing to post"
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "a-post-below-the-fee-is-refused.post_below_the_fee_refused",
+   "tie": {
+    "theorem": "post_below_the_fee_refused"
+   }
+  },
+  {
+   "id": "a-post-below-the-fee-is-refused.posting_pays_the_fee",
+   "tie": {
+    "theorem": "posting_pays_the_fee"
+   }
+  }
+ ],
+ "punchline": null
+}
