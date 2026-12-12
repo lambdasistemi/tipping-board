@@ -1,0 +1,128 @@
+cabal-version: 3.4
+name:          tip-board
+version:       0.0.0
+synopsis:      The tip board command-line tool
+description:
+  Post, edit, hand over and burn tips about identifiers, and read them, on Cardano.
+  Writes produce unsigned bundles for an offline wallet.
+
+license:       Apache-2.0
+author:        Paolo Veronelli
+maintainer:    paolo.veronelli@gmail.com
+category:      Cardano
+build-type:    Simple
+extra-source-files: data/plutus.json
+
+common warnings
+  ghc-options:
+    -Wall -Werror -Wunused-imports -Wunused-packages
+    -Wmissing-export-lists -Wname-shadowing
+    -Wdeferred-out-of-scope-variables -Wpartial-type-signatures
+    -Wredundant-constraints
+
+  default-extensions:
+    DerivingStrategies
+    LambdaCase
+    OverloadedStrings
+    StrictData
+
+library
+  import:           warnings
+  default-language: GHC2021
+  hs-source-dirs:   src
+  exposed-modules:
+    TipBoard.AssetName
+    TipBoard.Bundle
+    TipBoard.Changes
+    TipBoard.Command
+    TipBoard.Options
+    TipBoard.Counting
+    TipBoard.Policy
+    TipBoard.Read
+    TipBoard.Transaction
+
+  build-depends:
+    , aeson
+    , base                                  >=4.14 && <5
+    , base16-bytestring
+    , bech32
+    , bytestring
+    , cardano-crypto-class
+    , cardano-ledger-api
+    , cardano-ledger-conway
+    , cardano-ledger-core
+    , cardano-ledger-mary
+    , cardano-tx-tools:tx-build
+    , containers
+    , contra-tracer
+    , file-embed
+    , microlens
+    , optparse-applicative
+    , plutus-core
+    , plutus-tx
+    , singular-ledger-provider
+    , singular-registry
+    , singular-registry:koios-http
+    , singular-registry:registry-cli
+    , text
+
+executable tip-board
+  import:           warnings
+  default-language: GHC2021
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:
+    , base
+    , optparse-applicative
+    , tip-board
+
+executable tip-board-fixture
+  import:           warnings
+  default-language: GHC2021
+  hs-source-dirs:   fixture
+  main-is:          Main.hs
+  build-depends:
+    , base
+    , bytestring
+    , cardano-ledger-api
+    , cardano-ledger-core
+    , cardano-ledger-alonzo
+    , cardano-ledger-conway
+    , cardano-ledger-mary
+    , cardano-tx-tools:tx-build
+    , containers
+    , contra-tracer
+    , microlens
+    , optparse-applicative
+    , plutus-core
+    , plutus-tx
+    , singular-ledger-provider
+    , singular-registry
+    , singular-registry:koios-http
+    , text
+    , tip-board
+
+test-suite unit-tests
+  import:           warnings
+  default-language: GHC2021
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
+  main-is:          Main.hs
+  build-depends:
+    , base
+    , base16-bytestring
+    , bytestring
+    , cardano-crypto-class
+    , cardano-ledger-api
+    , cardano-ledger-core
+    , cardano-ledger-conway
+    , cardano-ledger-mary
+    , containers
+    , hspec
+    , microlens
+    , optparse-applicative
+    , plutus-core
+    , QuickCheck
+    , singular-ledger-provider
+    , text
+    , tip-board
