@@ -33,7 +33,7 @@ and the signed bundle is submitted. Anyone reads tips with no wallet at all.
 | `tip-board hand-over --tip TXIN --to ADDRESS --bundle OUT` | spends the tip output and recreates it at ADDRESS, same content and asset | bundle |
 | `tip-board burn --tip TXIN --bundle OUT` | spends the tip output and burns its unit, no donation | bundle |
 | `tip-board read --fee N --about ID` | lists every tip about ID: output reference, holder address, content | no |
-| `tip-board changes --fee N --since HEIGHT [--about ID]` | lists every tip posted, edited, handed over or burned since block HEIGHT (all targets, or one), from the provider's history range, each with its block height and transaction | no |
+| `tip-board changes --fee N --about ID --since HEIGHT` | lists every tip about ID posted, edited, handed over or burned since block HEIGHT, from the provider's history range for that asset, each with its block height and transaction | no |
 | `tip-board submit SIGNED` | submits a signed bundle | no |
 
 The tool may warn before building a post whose donation is below the fee, but the chain is the authority: a bundle
@@ -50,7 +50,7 @@ built with `--force-donation` below the fee is refused by the ledger, and that r
 | The holder hands its tip over | `read` shows the new holder; the new holder can edit it |
 | The holder burns its tip | `read` shows nothing; no donation was needed |
 | Two tips about one target | `read` shows both; editing one leaves the other |
-| Changes since a block height | `changes --since H` lists exactly the steps of the journey after H, each as post, edit, hand-over or burn |
+| Changes since a block height | `changes --about ID --since H` lists exactly the journey's steps on that target after H, each as post, edit, hand-over or burn, including a burn of its last tip |
 | A bundled output and a datum-less output | `read` counts the bundled output as one tip and ignores the datum-less one |
 
 ## Invariants
@@ -59,11 +59,13 @@ built with `--force-donation` below the fee is refused by the ledger, and that r
   the model's board (holder, asset name, content), equal to the board the Lean driver computes for that story.
 - **Refusals come from the chain:** the underpaid post and the non-holder edit are refused by the ledger or the
   signer, never only by the tool.
-- **Changes are complete over the journey:** on the development chain, `changes --since H` names every step after H
-  and no other.
+- **Changes are complete over the journey:** on the development chain, `changes --about ID --since H` names every
+  step on that target after H and no other.
 - **Counting:** the read's count follows the rule above for every output shape.
 - **No key in the tool:** no command takes a signing key or a passphrase.
 
 ## Out of scope
 
-Preprod runs (the next item of issue 1), the hunter, proofs of the read.
+Preprod runs (the next item of issue 1), the hunter, proofs of the read. Changes across all targets at once: the
+provider's history is read per asset, and a target whose only tip was burned has no live output to find its name by;
+listing them needs a history read by policy, which the provider interface does not have.
