@@ -31,13 +31,27 @@ export const MUTANTS = [
   ['TB-20', 'a burn needs a donation', '  | .burn r _ =>\n      match b.get r with', '  | .burn r d =>\n      if d = 0 then .error .donationBelowFee else\n      match b.get r with', 'burn_does_not_read_the_donation'],
   ['TB-21', 'a post does not move the next identity', 'o.content⟩], b.next + 1⟩', 'o.content⟩], b.next⟩', 'reachable_tips_have_distinct_identities'],
   ['TB-22', 'an edit of a tip that is not live is accepted', '  | .edit r c =>\n      match b.get r with\n      | none => .error .noSuchTip', '  | .edit r c =>\n      match b.get r with\n      | none => .ok b', 'action_on_a_missing_tip_refused'],
+  ['TB-23', 'a donation equal to the fee is refused', 'decide (fee * unitsMinted mint ≤ donation.getD 0)', 'decide (fee * unitsMinted mint < donation.getD 0)', 'policy_accepts_exactly_when_the_donation_covers_the_fee', 'policy'],
+  ['TB-24', 'burned units are counted as units minted', 'if 0 < quantity then quantity.toNat else 0', 'quantity.natAbs', 'burning_is_free', 'policy'],
+  ['TB-25', 'the donation is ignored', 'decide (fee * unitsMinted mint ≤ donation.getD 0)', 'decide (0 ≤ donation.getD 0)', 'a_donation_below_the_fee_is_refused', 'policy'],
+  ['TB-26', 'the fee is charged once per mint, not per unit', 'decide (fee * unitsMinted mint ≤ donation.getD 0)', 'decide (fee * min 1 (unitsMinted mint) ≤ donation.getD 0)', 'policy_accepts_exactly_when_the_donation_covers_the_fee', 'policy'],
+  ['TB-27', 'an entry of several units counts as one unit', 'if 0 < quantity then quantity.toNat else 0', 'if 0 < quantity then 1 else 0', 'three_tips_under_one_name_pay_three_fees', 'policy'],
+  ['TB-28', 'units burned offset units minted', '(mint.map fun entry => unitsOf entry.2).sum', 'Int.toNat (mint.map fun entry => entry.2).sum', 'burned_units_do_not_offset_minted_units', 'policy'],
+  ['TB-29', 'units of an entry with an empty asset name are not counted', '(mint.map fun entry => unitsOf entry.2).sum', '(mint.map fun entry => if entry.1 = "" then 0 else unitsOf entry.2).sum', 'names_are_not_judged', 'policy'],
+  ['TB-30', 'a missing donation counts as a donation of one fee', 'donation.getD 0', 'donation.getD fee', 'a_missing_donation_pays_nothing', 'policy'],
+  ['TB-31', 'a second unit of one asset name adds nothing to the ledger mint', '(entry.1, entry.2 + 1) :: rest', 'entry :: rest', 'addUnit_adds_one_unit', 'policy'],
+  ['TB-32', 'the ledger mint keeps one entry per output', 'if entry.1 = name then', 'if false then', 'addUnit_names_nodup', 'policy'],
+  ['TB-33', 'a burn is read as a mint of one unit', '[(t.name, -1)]', '[(t.name, 1)]', 'the_policy_agrees_with_the_model_on_a_burn', 'policy'],
 ];
 
 const SOURCES = {
   model: 'TipBoard/Model.lean',
   support: 'TipBoard/Support.lean',
   goals: 'TipBoard/Goals.lean',
+  policy: 'TipBoard/Policy.lean',
+  policyGoals: 'TipBoard/PolicyGoals.lean',
 };
+const targetOf = mutant => mutant[5] ?? 'model';
 const modOf = file => file.replace(/\.lean$/, '').split('/').join('.');
 const stemOf = file => file.replace(/\.lean$/, '');
 const read = file => readFileSync(join(LEAN, file), 'utf8');
@@ -45,9 +59,8 @@ const write = (file, text) => writeFileSync(join(LEAN, file), text);
 
 if (import.meta.url === `file://${process.argv[1]}` && process.argv.includes('--needles')) {
   let bad = 0;
-  const model = read(SOURCES.model);
-  for (const [id, , needle] of MUTANTS) {
-    const n = model.split(needle).length - 1;
+  for (const [id, , needle, , , target] of MUTANTS) {
+    const n = read(SOURCES[target ?? 'model']).split(needle).length - 1;
     if (n !== 1) { console.log(id, 'NEEDLE-' + n); bad++; }
   }
   console.log(bad === 0 ? 'every needle applies once' : bad + ' needles do not apply once');
@@ -99,6 +112,18 @@ function qualifiedFailures(text) {
   return [...out];
 }
 
+function evaluatePolicy() {
+  const failing = new Set();
+  const r = run(['build', modOf(SOURCES.policy)]);
+  if (r.status !== 0) {
+    const q = qualifiedFailures(r.stdout + r.stderr);
+    return { setup: 'the edited policy does not build: ' + (q.join(', ') || (r.stdout + r.stderr).slice(-1500)) };
+  }
+  const g = run(['build', modOf(SOURCES.policyGoals)]);
+  if (g.status !== 0) for (const q of qualifiedFailures(g.stdout + g.stderr)) failing.add(q);
+  return { failing: [...failing].sort() };
+}
+
 function evaluate() {
   const failing = new Set();
   const backups = new Map();
@@ -132,26 +157,34 @@ function evaluate() {
 
 if (import.meta.url === `file://${process.argv[1]}` && !process.argv.includes('--needles')) {
   const only = process.argv.slice(2).filter(a => !a.startsWith('--'));
-  const original = read(SOURCES.model);
+  const originals = { model: read(SOURCES.model), policy: read(SOURCES.policy) };
   const results = [];
   try {
     const control = evaluate();
     console.log('CONTROL', JSON.stringify(control));
     if (control.setup || control.failing.length) throw new Error('control is not clean');
-    for (const [id, what, needle, replacement] of MUTANTS) {
+    const controlPolicy = evaluatePolicy();
+    console.log('CONTROL-POLICY', JSON.stringify(controlPolicy));
+    if (controlPolicy.setup || controlPolicy.failing.length) throw new Error('policy control is not clean');
+    for (const mutant of MUTANTS) {
+      const [id, what, needle, replacement] = mutant;
+      const target = targetOf(mutant);
+      const original = originals[target];
       if (only.length && !only.includes(id)) continue;
       const count = original.split(needle).length - 1;
       if (count !== 1) { results.push({ id, what, verdict: 'NEEDLE-' + count }); console.log(id, 'NEEDLE-' + count); continue; }
-      write(SOURCES.model, original.replace(needle, replacement));
+      write(SOURCES[target], original.replace(needle, replacement));
       let r;
-      try { r = evaluate(); } finally { write(SOURCES.model, original); }
+      try { r = target === 'policy' ? evaluatePolicy() : evaluate(); } finally { write(SOURCES[target], original); }
       const verdict = r.setup ? 'SETUP-FAILURE' : (r.failing.length ? 'KILLED' : 'SURVIVED');
       results.push({ id, what, verdict, failing: r.failing ?? [], setup: r.setup });
       console.log(id, verdict, JSON.stringify(r.failing ?? r.setup));
     }
   } finally {
-    write(SOURCES.model, original);
+    write(SOURCES.model, originals.model);
+    write(SOURCES.policy, originals.policy);
     run(['build', modOf(SOURCES.goals)]);
+    run(['build', modOf(SOURCES.policyGoals)]);
   }
   console.log('RESULT ' + JSON.stringify(results));
 }

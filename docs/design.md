@@ -24,8 +24,9 @@ sequenceDiagram
   P-->>W: nothing is refunded, the holder keeps the output's value
 ```
 
-The policy runs only when tip assets are minted or burned. Editing and handing over are ordinary
-wallet transactions: no script of the tip board runs, and the ledger's rule that spending an output
+The policy runs only when tip assets are minted or burned, so a burn transaction carries the policy's
+witness and the policy accepts it with no donation; [The minting policy](policy.md) gives exactly what it
+accepts. Editing and handing over are ordinary wallet transactions: no script of the tip board runs, and the ledger's rule that spending an output
 needs its owner is what makes them the holder's acts.
 
 ## Discovery

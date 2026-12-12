@@ -1,0 +1,22 @@
+name = "lambdasistemi/tipping-board"
+version = "0.0.0"
+compiler = "v1.1.21"
+plutus = "v3"
+description = "The tip asset minting policy of the tip board"
+
+[repository]
+user = "lambdasistemi"
+project = "tipping-board"
+platform = "github"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v2.2.0"
+source = "github"
+
+[[dependencies]]
+name = "aiken-lang/fuzz"
+version = "v2"
+source = "github"
+
+[config]

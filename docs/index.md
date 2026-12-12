@@ -21,7 +21,8 @@ tip board does not know that. Its content is opaque, and the board never judges 
 flowchart LR
   poster["a wallet that posts"] -- "post: donates the fee to the treasury" --> policy["tip board policy"]
   policy -- "mints one tip asset per tip" --> wallet["the holder's wallet: an output with the tip asset and the content as its datum"]
-  wallet -- "edit, hand over, burn: ordinary wallet transactions" --> wallet
+  wallet -- "edit, hand over: ordinary wallet transactions" --> wallet
+  wallet -- "burn: the transaction carries the policy's witness, which accepts it without a donation" --> policy
   reader["whoever reads tips"] -- "unspent outputs holding the tip asset for the hash of an identifier" --> index["ledger index by asset (not yet delivered)"]
   index -- "the unspent outputs holding that asset, in every holder's wallet" --> reader
   index -- "commits the unspent outputs" --> wallet
@@ -35,4 +36,5 @@ flowchart LR
 | See what happens when you post, edit, hand over, burn, or get refused | [Stories](stories.md) |
 | Know why it is shaped this way and what was rejected | [Design](design.md) |
 | Know exactly what is guaranteed and what is not | [The model](model.md) |
+| Know what the tip asset policy accepts and what it costs | [The minting policy](policy.md) |
 | Play it | [The simulator](simulator.md) |
