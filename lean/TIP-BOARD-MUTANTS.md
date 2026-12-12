@@ -8,19 +8,19 @@ qualified by its file; the unedited tree is the control.
 
 - A mutant is **killed** when at least one declaration fails to build, named by file and declaration.
   An edit that does not apply once, or a model that does not build, is not counted.
-- The column "owner" is the theorem the mutant is expected to redden; "guarantee that fails" is what
+- The column "expected theorem" is the theorem the mutant is expected to redden; "guarantee that fails" is what
   the run observed in `TipBoard/Goals.lean`; "other declaration" is a failing declaration of another
   module.
 - Ended by: the finite list of 22 edits was exhausted. Killed: 22 of the 22 edits run.
 - Runner SHA-256: `3fca9116f412e9c36cd84cde351cfe67bd3ac0c7554a543ab491255fbc3d6c00`
-- Model SHA-256 at this page: `60138b2527aeba77230662eb0a46eed2b1e404c66bea2b6ac1a2807a11835b90`
+- Model SHA-256 at this page: `364a8b29f5b7744c1bbfd5a03a765ab5821ae7f8f3a5c94b96fb5a9c3fcfc134`
 - Goals SHA-256 at this page: `2c5bb411fe64837b50299e6264db95b2fe5c075dc7106df2cc51d5b47ce9c502`
 - Reading the columns: a mutant that breaks only a lemma of the support module is killed, because that declaration no longer builds, while no statement of the goals module reddens (the statements are proved through those lemmas, and the run admits the broken lemma so that the goals module can be elaborated at all). Such a row says that the edit is caught by the proofs, not that a guarantee statement is false under it.
 - Limits: a finite list of single edits; mutants of the proof lemmas, of the JSON driver and of the
   simulator are outside it (the simulator has its own controls in
   `simulator/tip-board-*-gate.mjs --selftest`). Equivalent mutants are possible.
 
-| id | edit | owner | guarantee that fails | other declaration | result |
+| id | edit | expected theorem | guarantee that fails | other declaration | result |
 |---|---|---|---|---|---|
 | TB-01 | a post of no tip is accepted | `post_of_nothing_refused` | `every_refusal_name_is_reachable`, `post_of_nothing_refused` | `TipBoard/Support:theorem post_ok_iff` | killed |
 | TB-02 | the fee is not checked on a post | `post_below_the_fee_refused` | `every_refusal_name_is_reachable`, `post_below_the_fee_refused` | `TipBoard/Support:theorem post_ok_iff` | killed |
