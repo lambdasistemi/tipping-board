@@ -1,0 +1,78 @@
+{
+ "id": 13,
+ "slug": "a-keri-witness-is-listed-with-an-ordinary-tip",
+ "title": "A KERI witness is listed with an ordinary tip",
+ "goal": "There is no special kind for a witness: a tip about the witness's identifier lists where it is served. This board was deployed with a fee of nothing, which the model allows: any natural number is a fee.",
+ "switches": {
+  "fee": 0
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "A wallet posts a tip about the witness's identifier, donating nothing.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha",
+      "content": "{\"target\":\"BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha\",\"url\":\"http://witnesses:5642/oobi/BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 0
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "paid",
+   "title": "a donation anyway",
+   "at": 0,
+   "steps": [
+    {
+     "note": "A donation above the fee is accepted too.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha",
+        "content": "{\"target\":\"BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha\",\"url\":\"http://witnesses:5642/oobi/BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "a-keri-witness-is-listed-with-an-ordinary-tip.post_accepted_exactly_when_the_donation_covers_the_fee",
+   "tie": {
+    "theorem": "post_accepted_exactly_when_the_donation_covers_the_fee"
+   }
+  },
+  {
+   "id": "a-keri-witness-is-listed-with-an-ordinary-tip.outcome_does_not_depend_on_the_content",
+   "tie": {
+    "theorem": "outcome_does_not_depend_on_the_content"
+   }
+  },
+  {
+   "id": "a-keri-witness-is-listed-with-an-ordinary-tip.a_free_tip_board_posts_without_a_donation",
+   "tie": {
+    "theorem": "a_free_tip_board_posts_without_a_donation"
+   }
+  }
+ ],
+ "punchline": null
+}

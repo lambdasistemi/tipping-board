@@ -1,0 +1,92 @@
+{
+ "id": 5,
+ "slug": "three-tips-donating-two-fees-are-refused",
+ "title": "A post of three tips donating two fees is refused",
+ "goal": "The fee is due for each tip asset the transaction mints: all three tips are refused, not two of them.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "Three tips and two fees.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     },
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2",
+      "content": "{\"target\":\"EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     },
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3",
+      "content": "{\"target\":\"EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 2000000
+   },
+   "evidence": {},
+   "expect": {
+    "refused": "the treasury donation is below the fee for the tips posted"
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "three",
+   "title": "three fees",
+   "at": 0,
+   "steps": [
+    {
+     "note": "The same three tips with three fees are posted.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       },
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2",
+        "content": "{\"target\":\"EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       },
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3",
+        "content": "{\"target\":\"EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 3000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "three-tips-donating-two-fees-are-refused.post_below_the_fee_refused",
+   "tie": {
+    "theorem": "post_below_the_fee_refused"
+   }
+  },
+  {
+   "id": "three-tips-donating-two-fees-are-refused.every_tip_asset_is_paid_for",
+   "tie": {
+    "theorem": "every_tip_asset_is_paid_for"
+   }
+  }
+ ],
+ "punchline": null
+}

@@ -1,0 +1,97 @@
+{
+ "id": 3,
+ "slug": "three-tips-in-one-transaction",
+ "title": "A writer posts three tips in one transaction, donating three fees",
+ "goal": "One transaction posts three tips. The step is all or nothing, each tip gets its own identity, and the donation covers one fee per tip asset.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "Three tips, three targets, three fees.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     },
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2",
+      "content": "{\"target\":\"EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     },
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3",
+      "content": "{\"target\":\"EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 3000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "four",
+   "title": "four tips, three fees",
+   "at": 0,
+   "steps": [
+    {
+     "note": "A fourth tip is not paid for: nothing is posted.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       },
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2",
+        "content": "{\"target\":\"EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       },
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3",
+        "content": "{\"target\":\"EFMPf5HdMA3Wd09_Rq3hNjgRFw1XKhHeuIW6Noqhszd3\",\"url\":\"https://keria.dev.idw-sandboxes.cf-deployments.org/oobi/EGpdFYdBkhbMBqTkUGaYeHmu0cX0EgxohGXwY6uLa2d2\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       },
+       {
+        "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+        "name": "hash-of-BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha",
+        "content": "{\"target\":\"BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha\",\"url\":\"http://witnesses:5642/oobi/BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 3000000
+     },
+     "evidence": {},
+     "expect": {
+      "refused": "the treasury donation is below the fee for the tips posted"
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "three-tips-in-one-transaction.post_adds_exactly_its_tips",
+   "tie": {
+    "theorem": "post_adds_exactly_its_tips"
+   }
+  },
+  {
+   "id": "three-tips-in-one-transaction.every_tip_asset_is_paid_for",
+   "tie": {
+    "theorem": "every_tip_asset_is_paid_for"
+   }
+  }
+ ],
+ "punchline": null
+}

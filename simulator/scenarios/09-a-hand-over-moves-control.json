@@ -1,0 +1,108 @@
+{
+ "id": 9,
+ "slug": "a-hand-over-moves-control",
+ "title": "The holder hands its tip to another wallet",
+ "goal": "Whoever holds the asset controls the tip: after the hand-over the new holder edits it and the old one cannot.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The Root's wallet posts its tip.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://65.21.253.212:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/controller\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "note": "The holder sends the tip to another wallet.",
+   "move": {
+    "kind": "handOver",
+    "ref": 0,
+    "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a"
+   },
+   "evidence": {
+    "authorizes": [
+     "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+    ]
+   },
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "note": "The new holder edits the tip.",
+   "move": {
+    "kind": "edit",
+    "ref": 0,
+    "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://102.37.159.99:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/witness\",\"date\":\"2026-12-12T09:00:00.000000+00:00\"}"
+   },
+   "evidence": {
+    "authorizes": [
+     "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a"
+    ]
+   },
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "old",
+   "title": "the old holder tries",
+   "at": 2,
+   "steps": [
+    {
+     "note": "The old holder tries to edit the tip it handed over: refused.",
+     "move": {
+      "kind": "edit",
+      "ref": 0,
+      "content": "x"
+     },
+     "evidence": {
+      "authorizes": [
+       "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+      ]
+     },
+     "expect": {
+      "refused": "the holder did not authorize"
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "a-hand-over-moves-control.hand_over_to_any_wallet_moves_the_tip",
+   "tie": {
+    "theorem": "hand_over_to_any_wallet_moves_the_tip"
+   }
+  },
+  {
+   "id": "a-hand-over-moves-control.after_a_hand_over_control_follows_the_asset",
+   "tie": {
+    "theorem": "after_a_hand_over_control_follows_the_asset"
+   }
+  },
+  {
+   "id": "a-hand-over-moves-control.the_old_holder_cannot_burn_after_a_hand_over",
+   "tie": {
+    "theorem": "the_old_holder_cannot_burn_after_a_hand_over"
+   }
+  }
+ ],
+ "punchline": null
+}

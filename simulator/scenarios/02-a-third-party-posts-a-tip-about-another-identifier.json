@@ -1,0 +1,72 @@
+{
+ "id": 2,
+ "slug": "a-third-party-posts-a-tip-about-another-identifier",
+ "title": "A third party posts a tip about another identifier",
+ "goal": "A wallet posts a witness OOBI about the GLEIF Root. The tip is the wallet's; nothing ties the wallet to the Root, and the board asks nothing about it.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The wallet posts a tip about the GLEIF Root with a witness OOBI, donating one fee.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "5aeca8699ad8217583f25a0c4c77b5668412ef064f5ce43368058f3a",
+      "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+      "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://102.37.159.99:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/witness\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": [
+  {
+   "id": "elsewhere",
+   "title": "the tip goes to another wallet",
+   "at": 0,
+   "steps": [
+    {
+     "note": "The post names another wallet as the holder: where a tip goes is not judged.",
+     "move": {
+      "kind": "post",
+      "outs": [
+       {
+        "holder": "e356472f3c78b4bd1170ccb51984fb7ae2e7e096aa44336ba2ed755a",
+        "name": "hash-of-EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS",
+        "content": "{\"target\":\"EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS\",\"url\":\"http://102.37.159.99:5623/oobi/EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS/witness\",\"date\":\"2026-12-11T10:00:00.000000+00:00\"}"
+       }
+      ],
+      "donation": 1000000
+     },
+     "evidence": {},
+     "expect": {
+      "ok": true
+     }
+    }
+   ]
+  }
+ ],
+ "clauses": [
+  {
+   "id": "a-third-party-posts-a-tip-about-another-identifier.post_accepted_exactly_when_the_donation_covers_the_fee",
+   "tie": {
+    "theorem": "post_accepted_exactly_when_the_donation_covers_the_fee"
+   }
+  },
+  {
+   "id": "a-third-party-posts-a-tip-about-another-identifier.outcome_does_not_depend_on_the_content",
+   "tie": {
+    "theorem": "outcome_does_not_depend_on_the_content"
+   }
+  }
+ ],
+ "punchline": null
+}
