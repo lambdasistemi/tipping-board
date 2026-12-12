@@ -28,13 +28,20 @@ and the signed bundle is submitted. Anyone reads tips with no wallet at all.
 | Command | Does | Signs |
 |---|---|---|
 | `tip-board policy --fee N` | prints the policy id and script for fee N; refuses N < 0 | no |
-| `tip-board post --fee N --about ID --content FILE [--to ADDRESS]... --donation D --wallet-address A --bundle OUT` | mints one tip asset named hash(ID) per `--to` (default: one, to A), each in its own output to that address with the content as inline datum, donating D; A funds and signs | bundle |
+| `tip-board post --fee N --about ID (--output ADDRESS=FILE)... --donation D --wallet-address A --bundle OUT` | mints one tip asset named hash(ID) per `--output`, each in its own output to ADDRESS with the content of FILE as inline datum (several outputs may share an address or a content), donating D; A funds and signs | bundle |
 | `tip-board edit --tip TXIN --content FILE --bundle OUT` | spends the tip output and recreates it with the new content, same holder and asset | bundle |
 | `tip-board hand-over --tip TXIN --to ADDRESS --bundle OUT` | spends the tip output and recreates it at ADDRESS, same content and asset | bundle |
-| `tip-board burn --tip TXIN --bundle OUT` | spends the tip output and burns its unit, no donation | bundle |
+| `tip-board burn --fee N --tip TXIN --bundle OUT` | spends the tip output and burns its unit with the policy applied to N, no donation; refused when that policy id is not the tip asset's | bundle |
 | `tip-board read --fee N --about ID` | lists every tip about ID: output reference, holder address, content | no |
-| `tip-board changes --fee N --about ID --since HEIGHT` | lists every tip about ID posted, edited, handed over or burned since block HEIGHT, from the provider's history range for that asset, each with its block height and transaction | no |
+| `tip-board changes --fee N --about ID --since HEIGHT` | lists every tip about ID posted, edited, handed over or burned in a block strictly after HEIGHT, from the provider's history range for that asset, each with its block height and transaction | no |
 | `tip-board submit SIGNED` | submits a signed bundle | no |
+
+Signing: a bundle names, as its signer, the enterprise address of the payment key of the wallet that must sign (the
+poster, or the tip's holder), whatever the holder address's staking part, so the holder's vault can sign it. A tip held
+at a script address cannot be edited, handed over or burned by this tool, and the tool refuses it by name.
+
+The bundled-output story compares the read with the board the Lean driver computes for a post of one output with the
+holder, asset name and content the fixture was asked to build; the datum-less output contributes nothing.
 
 The tool may warn before building a post whose donation is below the fee, but the chain is the authority: a bundle
 built with `--force-donation` below the fee is refused by the ledger, and that refusal is a tested story.
@@ -50,7 +57,7 @@ built with `--force-donation` below the fee is refused by the ledger, and that r
 | The holder hands its tip over | `read` shows the new holder; the new holder can edit it |
 | The holder burns its tip | `read` shows nothing; no donation was needed |
 | Two tips about one target | `read` shows both; editing one leaves the other |
-| Changes since a block height | `changes --about ID --since H` lists exactly the journey's steps on that target after H, each as post, edit, hand-over or burn, including a burn of its last tip |
+| Changes since a block height | `changes --about ID --since H`, with H the height of one journey step, lists exactly the later steps on that target, each as post, edit, hand-over or burn; the journey played for it ends by burning the target's last tip |
 | A bundled output and a datum-less output | `read` counts the bundled output as one tip and ignores the datum-less one |
 
 ## Invariants
