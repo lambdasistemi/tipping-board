@@ -26,6 +26,13 @@ jobs:
           .#lean-check
           .#simulator-check
           .#policy-check
+          .#offchain-check
+          .#journey-check
+          .#tip-board
+          .#tip-board-fixture
+          .#devnet
+          .#singular
+          .#devShells.x86_64-linux.offchain.inputDerivation
           .#devShells.x86_64-linux.default.inputDerivation
           .#devShells.x86_64-linux.docs.inputDerivation
 
@@ -67,3 +74,29 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Vectors, tests, blueprint and mutants of the minting policy
         run: nix run --quiet .#policy-check
+
+  command-line:
+    name: Command line
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Build, format, lint, unit and property tests, mutants of the reader
+        run: nix run --quiet .#offchain-check
+
+  journey:
+    name: Development chain journey
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Every story on a development chain, each read compared with the Lean board
+        run: nix run --quiet .#journey-check

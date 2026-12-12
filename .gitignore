@@ -9,3 +9,4 @@ node_modules/
 __pycache__/
 onchain/build/
 onchain/home/
+offchain/dist-newstyle/

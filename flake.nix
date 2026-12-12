@@ -4,10 +4,32 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/7f4e8517083e42a1b38907598dadc02c7235b30e";
     docs.url = "github:paolino/dev-assets/a9d7371c1118de4026ba6ee3a9c3b54614924b82?dir=mkdocs";
+    hackageNix = {
+      url = "github:input-output-hk/hackage.nix/3b3bc29ed7432aac7c1f8aa5472afc8fd340e0e8";
+      flake = false;
+    };
+    haskellNix = {
+      url = "github:input-output-hk/haskell.nix/04f3b8ad4063be341cb773e79c3ff3d88f2cb6d7";
+      inputs.hackage.follows = "hackageNix";
+    };
+    iohkNix = {
+      url = "github:input-output-hk/iohk-nix/0ce7cc21b9a4cfde41871ef486d01a8fafbf9627";
+      inputs.nixpkgs.follows = "haskellNix/nixpkgs-unstable";
+    };
+    CHaP = {
+      url = "github:intersectmbo/cardano-haskell-packages/8479db771a3186eb326e42d8480eddc20a208275";
+      flake = false;
+    };
+    singular.url = "github:lambdasistemi/singular/b0a5671f140c8444174508bc325e673d093380bc?dir=offchain";
+  };
+
+  nixConfig = {
+    extra-substituters = [ "https://cache.iog.io" ];
+    extra-trusted-public-keys = [ "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=" ];
   };
 
   outputs =
-    { self, nixpkgs, docs }:
+    { self, nixpkgs, docs, haskellNix, iohkNix, CHaP, singular, ... }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
@@ -90,6 +112,57 @@
         ];
         text = "exec bash scripts/check-policy.sh ${policyDependencies} \"$@\"";
       };
+      haskellPkgs = import haskellNix.inputs.nixpkgs-unstable {
+        inherit system;
+        overlays = [
+          iohkNix.overlays.crypto
+          haskellNix.overlay
+          iohkNix.overlays.haskell-nix-crypto
+        ];
+      };
+      tipBoardProject = import ./offchain/nix/project.nix {
+        inherit CHaP;
+        pkgs = haskellPkgs;
+      };
+      tipBoardComponents = tipBoardProject.project.hsPkgs.tip-board.components;
+      offchainCheck = pkgs.writeShellApplication {
+        name = "offchain-check";
+        runtimeInputs = [
+          pkgs.nix
+          pkgs.nodejs
+          pkgs.coreutils
+          pkgs.diffutils
+          pkgs.findutils
+          pkgs.gnugrep
+          pkgs.git
+        ];
+        text = ''
+          cmp onchain/plutus.json offchain/data/plutus.json
+          node scripts/check-singular-pin.mjs
+          node scripts/check-singular-pin.mjs --selftest
+          nix develop .#offchain --quiet -c bash scripts/check-format-lint.sh
+          echo "the formatter and the linter accept the sources"
+          ${tipBoardComponents.tests.unit-tests}/bin/unit-tests
+          node scripts/check-reader-mutants.mjs
+        '';
+      };
+      journeyCheck = pkgs.writeShellApplication {
+        name = "journey-check";
+        runtimeInputs = leanTools ++ [ pkgs.nodejs ];
+        text = ''
+          node scripts/journey.mjs --selftest
+          scratch=$(mktemp -d /tmp/jc.XXXXXX)
+          trap 'rm -rf "$scratch"' EXIT
+          (cd lean && lake build tip-board-driver >&2 && lake exe tip-board-driver ../offchain/journey/scenarios) > "$scratch/journey-corpus.json"
+          export JOURNEY_CORPUS="$scratch/journey-corpus.json"
+          export JOURNEY_TMP="$scratch"
+          export TIP_BOARD=${tipBoardComponents.exes.tip-board}/bin/tip-board
+          export TIP_BOARD_FIXTURE=${tipBoardComponents.exes.tip-board-fixture}/bin/tip-board-fixture
+          export SINGULAR=${singular.packages.${system}.singular}/bin/singular
+          export DEVNET=${singular.packages.${system}.devnet}/bin/devnet
+          node scripts/journey.mjs
+        '';
+      };
       sandboxed = name: program:
         pkgs.runCommand name { } ''
           cp -r ${self} work
@@ -104,16 +177,26 @@
       devShells.${system} = {
         default = pkgs.mkShell { packages = leanTools ++ [ pkgs.aiken pkgs.util-linux ]; };
         docs = docsShell;
+        offchain = tipBoardProject.shell;
       };
       packages.${system} = {
         lean-check = leanCheck;
         simulator-check = simulatorCheck;
         policy-check = policyCheck;
+        offchain-check = offchainCheck;
+        journey-check = journeyCheck;
+        tip-board = tipBoardComponents.exes.tip-board;
+        tip-board-fixture = tipBoardComponents.exes.tip-board-fixture;
+        tip-board-unit-tests = tipBoardComponents.tests.unit-tests;
+        devnet = singular.packages.${system}.devnet;
+        singular = singular.packages.${system}.singular;
       };
       apps.${system} = {
         lean-check = { type = "app"; program = pkgs.lib.getExe leanCheck; };
         simulator-check = { type = "app"; program = pkgs.lib.getExe simulatorCheck; };
         policy-check = { type = "app"; program = pkgs.lib.getExe policyCheck; };
+        offchain-check = { type = "app"; program = pkgs.lib.getExe offchainCheck; };
+        journey-check = { type = "app"; program = pkgs.lib.getExe journeyCheck; };
       };
       checks.${system} = {
         lean = sandboxed "lean" leanCheck;

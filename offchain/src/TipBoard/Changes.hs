@@ -1,0 +1,139 @@
+module TipBoard.Changes
+    ( Kind (..)
+    , Change (..)
+    , classifyTransaction
+    , changesAfter
+    , changesWith
+    , renderKind
+    ) where
+
+import Cardano.Ledger.Api.Tx (bodyTxL)
+import Cardano.Ledger.Api.Tx.Body (mintTxBodyL)
+import Cardano.Ledger.Mary.Value
+    ( AssetName
+    , MultiAsset (..)
+    , PolicyID
+    )
+import Cardano.Ledger.TxIn (TxId)
+import Control.Exception (throwIO)
+import Control.Monad (when)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
+import Data.Word (Word64)
+import Lens.Micro ((^.))
+import Singular.Registry.Evidence (NoWitness)
+import Singular.Registry.LedgerProvider
+    ( Asset
+    , HistoricalTransaction (..)
+    , HistoryBlock (..)
+    , HistoryFailure
+    , HistoryRange (..)
+    , HistoryStream (..)
+    , Session (..)
+    )
+import TipBoard.Counting
+    ( Tip (..)
+    , countTips
+    )
+
+data Kind
+    = Posted
+    | Edited
+    | HandedOver
+    | Burned
+    | Altered
+    | Reshaped
+    deriving stock (Eq, Show)
+
+data Change = Change
+    { changeHeight :: Word64
+    , changeTransaction :: TxId
+    , changeKind :: Kind
+    , changeSpent :: [Tip]
+    , changeCreated :: [Tip]
+    , changeMint :: Integer
+    }
+    deriving stock (Eq, Show)
+
+renderKind :: Kind -> String
+renderKind = \case
+    Posted -> "post"
+    Edited -> "edit"
+    HandedOver -> "hand-over"
+    Burned -> "burn"
+    Altered -> "edit-and-hand-over"
+    Reshaped -> "other"
+
+classifyTransaction
+    :: PolicyID
+    -> AssetName
+    -> Word64
+    -> HistoricalTransaction
+    -> [Change]
+classifyTransaction policy name height transaction
+    | not (scriptValid transaction) = []
+    | null spent && null created = []
+    | length spent > 1 || length created > 1 = [named Reshaped]
+    | otherwise = case (spent, created) of
+        ([], [_]) | minted > 0 -> [named Posted]
+        ([_], []) | minted < 0 -> [named Burned]
+        ([before], [after])
+            | minted == 0 ->
+                maybe [] (\kind -> [named kind]) (movement before after)
+        _ -> [named Reshaped]
+  where
+    MultiAsset mints = historicalTx transaction ^. bodyTxL . mintTxBodyL
+    minted =
+        fromMaybe 0 (Map.lookup policy mints >>= Map.lookup name)
+    spent = countTips policy name (spentOutputs transaction)
+    created = countTips policy name (createdOutputs transaction)
+    named kind =
+        Change height (historicalId transaction) kind spent created minted
+    movement before after =
+        case ( tipHolder before /= tipHolder after
+             , tipContent before /= tipContent after
+             ) of
+            (False, False) -> Nothing
+            (True, False) -> Just HandedOver
+            (False, True) -> Just Edited
+            (True, True) -> Just Altered
+
+changesAfter
+    :: Session NoWitness IO
+    -> PolicyID
+    -> AssetName
+    -> Word64
+    -> IO [Change]
+changesAfter session = changesWith (history session)
+
+changesWith
+    :: ( Asset
+         -> HistoryRange
+         -> IO (Either HistoryFailure (HistoryStream IO))
+       )
+    -> PolicyID
+    -> AssetName
+    -> Word64
+    -> IO [Change]
+changesWith readHistory policy name height = do
+    when (height == maxBound) $
+        throwIO (userError "no block can follow that height")
+    opened <-
+        readHistory
+            (policy, name)
+            HistoryRange{fromHeight = Just (height + 1), throughHeight = Nothing}
+    case opened of
+        Left failure -> throwIO failure
+        Right stream -> collect stream
+  where
+    collect stream = do
+        next <- nextBlock stream
+        case next of
+            Left failure -> throwIO failure
+            Right Nothing -> pure []
+            Right (Just (block, rest)) ->
+                let here =
+                        concatMap
+                            (classifyTransaction policy name (blockHeight block))
+                            (blockTransactions block)
+                in  (here <>) <$> collect rest
