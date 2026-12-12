@@ -21,7 +21,7 @@ sequenceDiagram
   L->>L: the holder's authorization is required to spend
   W->>L: hand over: send the output to another wallet
   W->>P: burn: burn the tip asset
-  P-->>W: nothing is refunded; the holder keeps the output's value
+  P-->>W: nothing is refunded, the holder keeps the output's value
 ```
 
 The policy runs only when tip assets are minted or burned. Editing and handing over are ordinary
