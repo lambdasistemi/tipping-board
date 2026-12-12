@@ -40,4 +40,17 @@ def burnMint (b : Board) (r : TipId) : Mint :=
   | some t => [(t.name, -1)]
   | none => []
 
+/-- A mint with one more unit of an asset name: the quantity of its entry goes up by one, or the
+name gets an entry of one unit at the end. -/
+def addUnit (name : AssetName) : Mint → Mint
+  | [] => [(name, 1)]
+  | entry :: rest =>
+      if entry.1 = name then (entry.1, entry.2 + 1) :: rest else entry :: addUnit name rest
+
+/-- The mint of a post as the ledger presents it: a map by asset name, with the quantity of each
+name the number of outputs that mint a unit of it, so that three tips under one name are one entry
+of quantity three. -/
+def ledgerPostMint (outs : List Out) : Mint :=
+  outs.foldl (fun mint o => addUnit o.name mint) []
+
 end TipBoard

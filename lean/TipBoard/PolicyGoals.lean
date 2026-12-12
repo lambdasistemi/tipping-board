@@ -36,6 +36,27 @@ theorem a_free_policy_accepts_any_mint (mint : Mint) (donation : Option Nat) :
     policyAccepts 0 mint donation = true := by
   sorry
 
+/-- Given an entry and a mint, when the units are counted, then the units of the entry are its
+quantity when positive and nothing otherwise, and the fee is charged on them and on the units of
+the rest of the mint (invariant "posting pays the fee"). -/
+theorem the_units_of_an_entry_are_its_positive_quantity (entry : AssetName × Int) (rest : Mint) :
+    unitsMinted (entry :: rest) = unitsOf entry.2 + unitsMinted rest := by
+  sorry
+
+/-- Given a positive quantity, when the units are counted, then they are that quantity: one entry
+of quantity n mints n units (invariant "posting pays the fee"). -/
+theorem a_positive_quantity_is_that_many_units (quantity : Int) (positive : 0 < quantity) :
+    unitsOf quantity = quantity.toNat := by
+  sorry
+
+/-- Given three tips under one name, as one entry of quantity three, when the policy runs, then a
+donation of three fees is accepted and a donation of two fees is refused (story "post three tips
+under one name"; invariant "posting pays the fee"). -/
+theorem three_tips_under_one_name_pay_three_fees (fee : Nat) (name : AssetName) :
+    policyAccepts fee [(name, 3)] (some (3 * fee)) = true ∧
+      (0 < fee → policyAccepts fee [(name, 3)] (some (2 * fee)) = false) := by
+  sorry
+
 /-! ### Burning is free -/
 
 /-- Given a mint of no positive quantity, when the policy runs with any donation or none, then it
@@ -87,6 +108,29 @@ theorem the_policy_agrees_with_the_model_on_a_burn (p : Params) (ev : Evidence) 
     (r : TipId) (donation : Nat) :
     policyAccepts p.fee (burnMint b r) (some donation) = true ↔
       refusalOf (stepFn p ev b (.burn r donation)) ≠ some .donationBelowFee := by
+  sorry
+
+/-! ### The mint as the ledger presents it -/
+
+/-- Given outputs to post, when their mint is presented as the ledger does, one entry per asset
+name, then no name appears twice. -/
+theorem the_ledger_mint_of_a_post_has_distinct_names (outs : List Out) :
+    ((ledgerPostMint outs).map (·.1)).Nodup := by
+  sorry
+
+/-- Given outputs to post, when their mint is presented as the ledger does, then it mints one unit
+per output, however many share a name. -/
+theorem the_ledger_mint_of_a_post_has_one_unit_per_tip (outs : List Out) :
+    unitsMinted (ledgerPostMint outs) = outs.length := by
+  sorry
+
+/-- Given a post of any outputs, however many share an asset name, with any donation on any board,
+when the policy runs on the mint of the post as the ledger presents it, then its verdict is the
+model's fee verdict (invariant "the policy agrees with the model"). -/
+theorem the_policy_agrees_with_the_model_on_a_ledger_post (p : Params) (ev : Evidence)
+    (b : Board) (outs : List Out) (donation : Nat) :
+    policyAccepts p.fee (ledgerPostMint outs) (some donation) = true ↔
+      refusalOf (stepFn p ev b (.post outs donation)) ≠ some .donationBelowFee := by
   sorry
 
 end TipBoard
