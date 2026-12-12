@@ -46,7 +46,8 @@ function run(command, args, input) {
 }
 
 const played = ['controller-posts-a-tip-about-its-own-identifier', 'a-third-party-posts-a-tip-about-another-identifier', 'a-post-below-the-fee-is-refused', 'holder-edits-its-tip', 'an-edit-by-anyone-but-the-holder-is-refused', 'a-hand-over-moves-control', 'holder-burns-its-tip', 'a-burn-by-anyone-but-the-holder-is-refused', 'two-tips-about-one-target', 'a-keri-witness-is-listed-with-an-ordinary-tip'];
-const stories = [...corpus.stories.filter((story) => played.includes(story.slug)), ...journeyCorpus.stories].filter((story) => !only || only.includes(story.slug));
+const allStories = [...corpus.stories.filter((story) => played.includes(story.slug)), ...journeyCorpus.stories];
+const stories = allStories.filter((story) => !only || only.includes(story.slug));
 
 const labelsOf = (story) => {
   const labels = new Set();
@@ -58,7 +59,7 @@ const labelsOf = (story) => {
   return labels;
 };
 const corpusOf = (story) => (journeyCorpus.stories.includes(story) ? journeyCorpus : corpus);
-const labels = new Set(stories.flatMap((story) => [...labelsOf(story)]));
+const labels = new Set(allStories.flatMap((story) => [...labelsOf(story)]));
 const magic = 42;
 
 const wallets = new Map();
@@ -179,7 +180,11 @@ async function playStory(story) {
       const base = ['--tip', binding[0], '--bundle', bundle];
       if (move.kind === 'edit') built = run(TIP_BOARD, ['edit', ...provider, ...base, '--content', contentFile(move.content)]);
       else if (move.kind === 'handOver') built = run(TIP_BOARD, ['hand-over', ...provider, ...base, '--to', addressOf(move.holder)]);
-      else built = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee), ...base]);
+      else {
+        const wrong = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee + 1), ...base]);
+        if (wrong.status === 0 || !wrong.stderr.includes('under the policy of this fee')) fail(`${name}: a burn with another fee was not refused by name: ${wrong.stderr.trim()}`);
+        built = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee), ...base]);
+      }
     }
     let submitted = null;
     if (built.status !== 0) {
@@ -208,11 +213,11 @@ async function playStory(story) {
           else if (sent.status === 0) {
             submitted = bundleIdentity(bundle);
             const created = (position) => `${submitted}#${position}`;
-            if (move.kind === 'post') for (const [position] of move.outs.entries()) bindings.set(created(position), { ref: nextRef++, holder: move.outs[position].holder });
-            else if (move.kind === 'burn') for (const [key, value] of bindings) if (value.ref === tipRef) bindings.delete(key);
-            else {
+            if (move.kind === 'post') {
+              for (const [position] of move.outs.entries()) bindings.set(created(position), { ref: nextRef++, holder: move.outs[position].holder });
+            } else {
               for (const [key, value] of bindings) if (value.ref === tipRef) bindings.delete(key);
-              bindings.set(created(0), { ref: tipRef, holder: move.kind === 'handOver' ? move.holder : holderLabel });
+              if (move.kind !== 'burn') bindings.set(created(0), { ref: tipRef, holder: move.kind === 'handOver' ? move.holder : holderLabel });
             }
           }
         }
@@ -243,6 +248,55 @@ for (const story of stories) {
       else log(`ok   ${story.slug}: changes --since ${since} lists exactly the ${expected.length} later steps`);
     }
   }
+}
+
+async function fixtureStory(slug, kind) {
+  const story = corpus.stories.find((candidate) => candidate.slug === slug);
+  const cell = story.cells[0];
+  const fee = corpus.switches[cell.p].fee;
+  const out = cell.m.outs[0];
+  const id = `fixture-${kind}/${nameOf(out.name)}`;
+  const name = `${kind} fixture of ${slug}`;
+  const content = fresh('content');
+  writeFileSync(content, out.content);
+  const bundle = fresh('bundle');
+  const built = run(FIXTURE, [kind, ...provider, '--fee', String(fee), '--about', id, '--holder', addressOf(out.holder), '--content', content, '--wallet-address', addressOf(out.holder), '--bundle', bundle]);
+  if (built.status !== 0) {
+    fail(`${name}: the fixture could not build: ${built.stderr.trim()}`);
+    return;
+  }
+  if (kind === 'bundled') inspect(bundle, name);
+  const signed = sign(bundle, out.holder);
+  if (signed.status !== 0) {
+    fail(`${name}: the holder's vault could not sign: ${signed.stderr.trim()}`);
+    return;
+  }
+  const sent = kind === 'underpaid' ? run(SINGULAR, ['submit', bundle, '--witnesses', signed.out, ...provider]) : submit(bundle, signed.out);
+  const identity = bundleIdentity(bundle);
+  const tips = read(story, fee, id).map((line) => ({ ref: 0, holder: labelOfAddress.get(line.address), name: out.name, content: line.content, txin: line.txin }));
+  if (kind === 'underpaid') {
+    if (cell.m.donation !== fee - 1) fail(`${name}: the fixture donates ${fee - 1}, the model's step donates ${cell.m.donation}`);
+    if (sent.status === 0) fail(`${name}: the chain accepted an underpaid post`);
+    else if (!sent.stdout.includes('PlutusFailure')) fail(`${name}: the chain refused the underpaid post, but not by failing the policy: ${sent.stdout.slice(0, 600)}`);
+    else log(`ok   ${name}: the ledger refuses the underpaid post because the policy script fails`);
+    const comparison = compareBoards(tips, corpus.boards[cell.b]);
+    if (!comparison.ok) fail(`${name}: the read shows tips after a refused post`);
+    else log(`ok   ${name}: the read equals the model's board (${comparison.expected.length} tips)`);
+    return;
+  }
+  if (sent.status !== 0) {
+    fail(`${name}: submission failed: ${sent.stderr.trim()} ${sent.stdout.slice(0, 300)}`);
+    return;
+  }
+  if (tips.some((tip) => tip.txin !== `${identity}#0`)) fail(`${name}: the read shows an output the fixture did not create as the counted one`);
+  const comparison = compareBoards(tips, corpus.boards[cell.r.ok]);
+  if (!comparison.ok) fail(`${name}: the read differs from the model's board\n  read:  ${comparison.actual.join('\n         ')}\n  model: ${comparison.expected.join('\n         ')}`);
+  else log(`ok   ${name}: one output of two units with a datum and one unit with none read as the model's board (${comparison.expected.length} tips)`);
+}
+
+if (!only || only.includes('fixtures')) {
+  await fixtureStory('a-post-below-the-fee-is-refused', 'underpaid');
+  await fixtureStory('controller-posts-a-tip-about-its-own-identifier', 'bundled');
 }
 
 if (failures.length > 0) {

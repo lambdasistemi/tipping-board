@@ -156,7 +156,7 @@
           node scripts/journey.mjs --selftest
           scratch=$(mktemp -d /tmp/jc.XXXXXX)
           trap 'rm -rf "$scratch"' EXIT
-          (cd lean && lake build tip-board-driver && lake exe tip-board-driver ../offchain/journey/scenarios) > "$scratch/journey-corpus.json"
+          (cd lean && lake build tip-board-driver >&2 && lake exe tip-board-driver ../offchain/journey/scenarios) > "$scratch/journey-corpus.json"
           export JOURNEY_CORPUS="$scratch/journey-corpus.json"
           export JOURNEY_TMP="$scratch"
           export TIP_BOARD=${tipBoardComponents.exes.tip-board}/bin/tip-board
