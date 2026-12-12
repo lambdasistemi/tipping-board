@@ -44,8 +44,11 @@ asset name.
 - Wallet outputs that bundle several tip asset units, or hold one without an inline datum: the
   policy cannot prevent them.
 - What the content means (an OOBI's URL, target and date), what a URL serves, and how a reader
-  finds, ranks and acts on tips. These are off chain and outside the tip board's design. What counts
+  parses, ranks and acts on tips. These are off chain and outside the tip board's design. What counts
   as one tip (one per output carrying an inline datum) is part of the design.
+- Discovery: the ledger provider that answers "every unspent output holding this tip asset" with
+  inclusion and completeness proofs (Lockness work, not yet delivered). The tip board puts nothing on
+  chain for it.
 
 ## Decisions (2026-12-11 and 2026-12-12)
 

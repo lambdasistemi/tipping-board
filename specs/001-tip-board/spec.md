@@ -10,8 +10,8 @@ played and accepted.
   that identifier. Its content is opaque to the tip board. One use: a KERI OOBI, a URL where an
   identifier's key event log is served, with a date. Whoever reads tips fetches what they point to,
   verifies it themselves (KERI events and receipts are self-verifying) and ignores tips that do not
-  check out. How a reader finds tips, ranks them and acts on them is the reader's business, outside
-  this design; what counts as one tip is part of it (below).
+  check out. How a reader parses a tip's content, ranks tips and acts on them is the reader's
+  business, outside this design; what counts as one tip is part of it (below).
 - **A tip asset is minted under the tip board's own policy.** Its name is the full hash of the target
   identifier, with no suffix. Several tips about one target are several units of one asset, in
   different outputs.
@@ -30,6 +30,13 @@ played and accepted.
 - **The chain checks nothing in the datum**, nor that the content names the identifier whose hash is
   the asset name.
 - **Any identifier may be the subject of a tip**, a KERI witness's included.
+- **Discovery needs nothing on chain from the tip board** (decided 2026-12-12). Tips stay in the
+  holders' wallets; there is no shared address and no board root. The tips about X are every unspent
+  output holding the asset (tip board policy, hash of X). A ledger provider that commits the UTxO set
+  indexed by asset answers that query with inclusion proofs, with completeness proofs once that
+  provider specifies them, and with incremental updates as the difference between two block roots
+  over the asset's range. Readers rely on that provider; it is Lockness work, not yet delivered
+  (asset indexes are a listed Lockness gap).
 
 Precision taken from the ledger and the design, not added to them:
 
