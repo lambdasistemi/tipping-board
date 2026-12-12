@@ -3,7 +3,7 @@
 ## Who this is for
 
 You want to know exactly what is guaranteed. The tip board is stated in Lean first. The Lean model
-under `lean/` governs what every later layer (the minting policy, a command line, these docs) may
+under `lean/` governs what every later layer (the [minting policy](policy.md), a command line, these docs) may
 do, and the simulator on this site is built from it.
 
 ```mermaid

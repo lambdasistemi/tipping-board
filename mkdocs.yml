@@ -34,5 +34,6 @@ nav:
   - Stories: stories.md
   - Design: design.md
   - The model: model.md
+  - The minting policy: policy.md
   - Simulator: simulator.md
   - Tip board simulator page: simulator/tip-board/index.html

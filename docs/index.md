@@ -35,4 +35,5 @@ flowchart LR
 | See what happens when you post, edit, hand over, burn, or get refused | [Stories](stories.md) |
 | Know why it is shaped this way and what was rejected | [Design](design.md) |
 | Know exactly what is guaranteed and what is not | [The model](model.md) |
+| Know what the tip asset policy accepts and what it costs | [The minting policy](policy.md) |
 | Play it | [The simulator](simulator.md) |
