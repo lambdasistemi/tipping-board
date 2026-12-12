@@ -299,8 +299,7 @@ if (!only || only.includes('fixtures')) {
   await fixtureStory('controller-posts-a-tip-about-its-own-identifier', 'bundled');
 }
 
-if (failures.length > 0) {
-  console.log(`\nJOURNEY FAIL: ${failures.length} failures`);
-  process.exit(1);
-}
-console.log(`\nJOURNEY PASS: ${stories.length} stories`);
+const verdict = failures.length > 0 ? `\nJOURNEY FAIL: ${failures.length} failures` : `\nJOURNEY PASS: ${stories.length} stories`;
+console.log(verdict);
+cleanup();
+process.exit(failures.length > 0 ? 1 : 0);
