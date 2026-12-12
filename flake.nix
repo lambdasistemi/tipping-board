@@ -138,12 +138,7 @@
         ];
         text = ''
           cmp onchain/plutus.json offchain/data/plutus.json
-          nix develop .#offchain --quiet -c bash -c '
-            set -euo pipefail
-            cd offchain
-            fourmolu -m check $(find src app test fixture -name "*.hs")
-            hlint src app test fixture
-          '
+          nix develop .#offchain --quiet -c bash scripts/check-format-lint.sh
           echo "the formatter and the linter accept the sources"
           ${tipBoardComponents.tests.unit-tests}/bin/unit-tests
           node scripts/check-reader-mutants.mjs
