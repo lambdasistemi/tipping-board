@@ -13,6 +13,30 @@ export function compareBoards(actualTips, expectedBoard) {
   return { ok: true, actual, expected };
 }
 
+export function unescapeContent(rendered) {
+  if (!rendered.startsWith('text:')) return rendered;
+  let out = '';
+  const body = rendered.slice(5);
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body[index];
+    if (character !== '\\') {
+      out += character;
+      continue;
+    }
+    index += 1;
+    const next = body[index];
+    if (next === 'n') out += '\n';
+    else if (next === 't') out += '\t';
+    else if (next === 'r') out += '\r';
+    else if (next === '\\') out += '\\';
+    else if (next === 'u') {
+      out += String.fromCharCode(Number.parseInt(body.slice(index + 1, index + 5), 16));
+      index += 4;
+    } else throw new Error(`an escape this reader does not know: \\${next}`);
+  }
+  return out;
+}
+
 export function parseReadLines(text) {
   return text
     .split('\n')
@@ -21,7 +45,9 @@ export function parseReadLines(text) {
       const first = line.indexOf('\t');
       const second = line.indexOf('\t', first + 1);
       if (first < 0 || second < 0) throw new Error(`a read line without three fields: ${line}`);
-      return { txin: line.slice(0, first), address: line.slice(first + 1, second), content: line.slice(second + 1) };
+      const rest = line.slice(second + 1);
+      if (rest.includes('\t')) throw new Error(`a content with a raw tab in a read row: ${line}`);
+      return { txin: line.slice(0, first), address: line.slice(first + 1, second), content: unescapeContent(rest) };
     });
 }
 
@@ -32,7 +58,8 @@ export function parseChangeLines(text) {
     .map((line) => {
       const fields = line.split('\t');
       if (fields.length < 5) throw new Error(`a change line without five fields: ${line}`);
-      return { height: Number(fields[0]), transaction: fields[1], kind: fields[2], holder: fields[3], content: fields.slice(4).join('\t') };
+      if (fields.length !== 5) throw new Error(`a change row with ${fields.length} fields: ${line}`);
+      return { height: Number(fields[0]), transaction: fields[1], kind: fields[2], holder: fields[3], content: unescapeContent(fields[4]) };
     });
 }
 

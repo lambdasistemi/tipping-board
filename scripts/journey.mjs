@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compareBoards, kindOfMove, nameOf, parseChangeLines, parseReadLines, selftest } from './journey-lib.mjs';
@@ -31,9 +31,9 @@ const journeyCorpus = JSON.parse(readFileSync(need('JOURNEY_CORPUS'), 'utf8'));
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const passphrase = 'a development passphrase\n';
 const work = mkdtempSync(join(process.env.JOURNEY_TMP ?? tmpdir(), 'tb-'));
+const failures = [];
 let counter = 0;
 const fresh = (name) => join(work, `${(counter += 1)}-${name}`);
-const failures = [];
 const log = (line) => console.log(line);
 const fail = (line) => {
   failures.push(line);
@@ -42,26 +42,36 @@ const fail = (line) => {
 
 function run(command, args, input) {
   const result = spawnSync(command, args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+  if (result.error || result.status === null) throw new Error(`${command} ${args[0] ?? ''} did not run to an exit status: ${result.error ?? result.signal}`);
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
-const played = ['controller-posts-a-tip-about-its-own-identifier', 'a-third-party-posts-a-tip-about-another-identifier', 'a-post-below-the-fee-is-refused', 'holder-edits-its-tip', 'an-edit-by-anyone-but-the-holder-is-refused', 'a-hand-over-moves-control', 'holder-burns-its-tip', 'a-burn-by-anyone-but-the-holder-is-refused', 'two-tips-about-one-target', 'a-keri-witness-is-listed-with-an-ordinary-tip'];
-const allStories = [...corpus.stories.filter((story) => played.includes(story.slug)), ...journeyCorpus.stories];
-const stories = allStories.filter((story) => !only || only.includes(story.slug));
+const withTables = (source, story, cells, slug) => ({ slug, source, cells, fee: source.switches[story.cells[0].p].fee });
+const plays = [];
+for (const [source, stories] of [
+  [corpus, corpus.stories],
+  [journeyCorpus, journeyCorpus.stories],
+]) {
+  for (const story of stories) {
+    plays.push(withTables(source, story, story.cells, story.slug));
+    for (const fork of story.forks ?? []) plays.push(withTables(source, story, [...story.cells.slice(0, fork.at), ...fork.cells], `${story.slug}--${fork.id}`));
+  }
+}
+const expressible = (play) =>
+  play.cells.every((cell) => cell.m.kind !== 'post' || (cell.m.outs.length > 0 && new Set(cell.m.outs.map((out) => out.name)).size === 1));
+const selected = plays.filter((play) => expressible(play) && (!only || only.includes(play.slug)));
+const skipped = plays.filter((play) => !expressible(play)).map((play) => play.slug);
+log(`playing ${selected.length} stories and forks; not expressible as one command per move: ${skipped.join(', ')}`);
 
-const labelsOf = (story) => {
-  const labels = new Set();
-  for (const cell of story.cells) {
+const labels = new Set();
+for (const play of plays.filter(expressible)) {
+  for (const cell of play.cells) {
     if (cell.m.outs) for (const out of cell.m.outs) labels.add(out.holder);
     if (cell.m.holder) labels.add(cell.m.holder);
-    for (const label of corpusOf(story).evidences[cell.e].authorizes) labels.add(label);
+    for (const label of play.source.evidences[cell.e].authorizes) labels.add(label);
   }
-  return labels;
-};
-const corpusOf = (story) => (journeyCorpus.stories.includes(story) ? journeyCorpus : corpus);
-const labels = new Set(allStories.flatMap((story) => [...labelsOf(story)]));
+}
 const magic = 42;
-
 const wallets = new Map();
 for (const label of labels) {
   const vault = join(work, `${label.slice(0, 8)}.vault`);
@@ -74,23 +84,47 @@ for (const label of labels) {
 const labelOfAddress = new Map([...wallets].map(([label, wallet]) => [wallet.address, label]));
 const addressOf = (label) => wallets.get(label).address;
 
-const fundingArguments = [...wallets.values()].flatMap((wallet) => ['--fund-address', `${wallet.address}:4:500000000`]);
 const devnetTmp = mkdtempSync(join('/tmp', 'dn'));
-const devnet = spawn(DEVNET, fundingArguments, { env: { ...process.env, TMPDIR: devnetTmp }, stdio: ['ignore', 'pipe', 'inherit'] });
+const devnet = spawn(DEVNET, [...wallets.values()].flatMap((wallet) => ['--fund-address', `${wallet.address}:6:500000000`]), { env: { ...process.env, TMPDIR: devnetTmp }, stdio: ['ignore', 'pipe', 'inherit'] });
+let devnetExited = false;
+const devnetExit = new Promise((accept) =>
+  devnet.on('exit', (code, signal) => {
+    devnetExited = true;
+    accept({ code, signal });
+  }),
+);
+process.on('exit', () => {
+  if (!devnetExited) devnet.kill('SIGKILL');
+  rmSync(devnetTmp, { recursive: true, force: true });
+});
+async function shutdown() {
+  if (!devnetExited) {
+    devnet.kill('SIGTERM');
+    const bound = new Promise((accept) => setTimeout(() => accept('late'), 120000));
+    if ((await Promise.race([devnetExit, bound])) === 'late') {
+      fail('the devnet did not shut down within 120 seconds of SIGTERM');
+      devnet.kill('SIGKILL');
+      await devnetExit;
+    }
+  }
+  rmSync(devnetTmp, { recursive: true, force: true });
+}
 const settings = await new Promise((accept, reject) => {
   let buffer = '';
+  const timer = setTimeout(() => reject(new Error('the devnet printed no settings within 900 seconds')), 900000);
   devnet.stdout.on('data', (chunk) => {
     buffer += chunk;
     const newline = buffer.indexOf('\n');
-    if (newline >= 0) accept(JSON.parse(buffer.slice(0, newline)));
+    if (newline >= 0) {
+      clearTimeout(timer);
+      accept(JSON.parse(buffer.slice(0, newline)));
+    }
   });
-  devnet.on('exit', (code) => reject(new Error(`the devnet exited with ${code}`)));
+  devnetExit.then(({ code }) => reject(new Error(`the devnet exited with ${code} before its settings`)));
+}).catch(async (failure) => {
+  await shutdown();
+  throw failure;
 });
-const cleanup = () => {
-  devnet.kill('SIGTERM');
-  rmSync(devnetTmp, { recursive: true, force: true });
-};
-process.on('exit', cleanup);
 
 const provider = ['--koios-url', settings.providerUrl, '--network-magic', String(settings.networkMagic), ...(settings.networkTimeDirectory ? ['--network-time', settings.networkTimeDirectory] : [])];
 log(`devnet at ${settings.providerUrl}, magic ${settings.networkMagic}`);
@@ -114,25 +148,28 @@ function inspect(bundle, name) {
   if (result.status !== 0) fail(`${name}: Singular's bundle inspection refused the bundle: ${result.stderr.trim().split('\n').slice(-3).join(' | ')}`);
 }
 
-function submit(bundle, witnesses) {
-  return run(TIP_BOARD, ['submit', bundle, '--witnesses', witnesses, ...provider]);
-}
+const submit = (bundle, witnesses) => run(TIP_BOARD, ['submit', bundle, '--witnesses', witnesses, ...provider]);
 
-function read(story, fee, id) {
+function read(fee, id) {
   const result = run(TIP_BOARD, ['read', ...provider, '--fee', String(fee), '--about', id]);
   if (result.status !== 0) throw new Error(`read: ${result.stderr}`);
   return parseReadLines(result.stdout);
 }
 
-async function playStory(story) {
-  const source = corpusOf(story);
-  const fee = source.switches[story.cells[0].p].fee;
+const toolRefusals = new Map([
+  ['the treasury donation is below the fee for the tips posted', 'the treasury donation is below the fee for the tips posted'],
+  ['no such tip', 'the tip output is not live'],
+]);
+const signerRefusal = 'the holder did not authorize';
+const absentReference = `${'0'.repeat(64)}#0`;
+
+async function play({ slug, source, cells, fee }) {
   const targets = new Map();
   const bindings = new Map();
   const steps = [];
   let nextRef = 0;
   const idOf = (modelName) => {
-    if (!targets.has(modelName)) targets.set(modelName, `${story.slug}/${nameOf(modelName)}`);
+    if (!targets.has(modelName)) targets.set(modelName, `${slug}/${nameOf(modelName)}`);
     return targets.get(modelName);
   };
   const files = new Map();
@@ -147,50 +184,55 @@ async function playStory(story) {
   const actualBoard = () => {
     const tips = [];
     for (const [modelName, id] of targets) {
-      for (const line of read(story, fee, id)) {
+      for (const line of read(fee, id)) {
         const binding = bindings.get(line.txin);
         const holder = labelOfAddress.get(line.address);
-        if (!binding) fail(`${story.slug}: the read shows ${line.txin}, which no step created`);
-        else if (!holder) fail(`${story.slug}: the read shows the holder ${line.address}, which is no wallet of the journey`);
+        if (!binding) fail(`${slug}: the read shows ${line.txin}, which no step created`);
+        else if (!holder) fail(`${slug}: the read shows the holder ${line.address}, which is no wallet of the journey`);
         else tips.push({ ref: binding.ref, holder, name: modelName, content: line.content });
       }
     }
     return tips;
   };
-  for (const [index, cell] of story.cells.entries()) {
-    const name = `${story.slug} step ${index + 1} (${cell.m.kind})`;
+  for (const [index, cell] of cells.entries()) {
+    const name = `${slug} step ${index + 1} (${cell.m.kind})`;
     const expectOk = cell.r.ok !== undefined;
     const expectedBoard = source.boards[expectOk ? cell.r.ok : cell.b];
     const authorizes = source.evidences[cell.e].authorizes;
     const bundle = fresh('bundle');
+    const move = cell.m;
     let built;
     let holderLabel;
     let tipRef;
-    const move = cell.m;
+    let tipKey = absentReference;
     if (move.kind === 'post') {
-      const names = new Set(move.outs.map((out) => out.name));
-      if (names.size !== 1) throw new Error(`${name}: outputs of several names are not one post`);
       holderLabel = move.outs[0].holder;
       built = run(TIP_BOARD, ['post', ...provider, '--fee', String(fee), '--about', idOf(move.outs[0].name), ...move.outs.flatMap((out) => ['--output', `${addressOf(out.holder)}=${contentFile(out.content)}`]), '--donation', String(move.donation), '--wallet-address', addressOf(holderLabel), '--bundle', bundle]);
     } else {
       tipRef = move.ref;
-      const binding = [...bindings.entries()].find(([, value]) => value.ref === tipRef);
-      if (!binding) throw new Error(`${name}: the model names ref ${tipRef}, which the journey never created`);
-      holderLabel = binding[1].holder;
-      const base = ['--tip', binding[0], '--bundle', bundle];
+      const found = [...bindings.entries()].find(([, value]) => value.ref === tipRef);
+      if (found) {
+        tipKey = found[0];
+        holderLabel = found[1].holder;
+      }
+      const base = ['--tip', tipKey, '--bundle', bundle];
       if (move.kind === 'edit') built = run(TIP_BOARD, ['edit', ...provider, ...base, '--content', contentFile(move.content)]);
       else if (move.kind === 'handOver') built = run(TIP_BOARD, ['hand-over', ...provider, ...base, '--to', addressOf(move.holder)]);
       else {
         const wrong = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee + 1), ...base]);
-        if (wrong.status === 0 || !wrong.stderr.includes('under the policy of this fee')) fail(`${name}: a burn with another fee was not refused by name: ${wrong.stderr.trim()}`);
+        if (wrong.status === 0 || !(wrong.stderr.includes('under the policy of this fee') || wrong.stderr.includes('not live'))) fail(`${name}: a burn with another fee was not refused by name: ${wrong.stderr.trim()}`);
         built = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee), ...base]);
       }
     }
     let submitted = null;
     if (built.status !== 0) {
+      const expectedWords = expectOk ? undefined : toolRefusals.get(cell.r.error);
       if (expectOk) fail(`${name}: the tool refused a step the model accepts: ${built.stderr.trim()}`);
-      else if (!built.stderr.includes(cell.r.error)) fail(`${name}: the tool refused with other words than the model's: ${built.stderr.trim()} (model: ${cell.r.error})`);
-      else log(`ok   ${name}: refused by the tool, as the model refuses it`);
+      else if (expectedWords === undefined) fail(`${name}: the tool refused a step the model leaves to the signer or the ledger (${cell.r.error}): ${built.stderr.trim()}`);
+      else if (!built.stderr.includes(expectedWords)) fail(`${name}: the tool refused with other words than expected (${expectedWords}): ${built.stderr.trim()}`);
+      else log(`ok   ${name}: refused by the tool, as the model refuses it (${cell.r.error})`);
+    } else if (!expectOk && toolRefusals.has(cell.r.error)) {
+      fail(`${name}: the tool built a step the model refuses (${cell.r.error})`);
     } else {
       inspect(bundle, name);
       const signer = authorizes.includes(holderLabel) || move.kind === 'post' ? holderLabel : authorizes[0];
@@ -204,6 +246,7 @@ async function playStory(story) {
         else if (signed.status !== 0 && holderSigned) fail(`${name}: the holder's vault could not sign: ${signed.stderr.trim()}`);
         else if (signed.status !== 0) {
           if (expectOk) fail(`${name}: the signer refused a step the model accepts`);
+          else if (cell.r.error !== signerRefusal) fail(`${name}: the signer refused a step whose model refusal is ${cell.r.error}`);
           else if (!signed.stderr.includes('not among the bundle')) fail(`${name}: the signer refused for another reason: ${signed.stderr.trim()}`);
           else log(`ok   ${name}: the signer refuses a wallet that does not hold the tip`);
         } else {
@@ -226,54 +269,53 @@ async function playStory(story) {
     const comparison = compareBoards(actualBoard(), expectedBoard);
     if (!comparison.ok) fail(`${name}: the read differs from the model's board\n  read:     ${comparison.actual.join('\n            ')}\n  model:    ${comparison.expected.join('\n            ')}`);
     else log(`ok   ${name}: the read equals the model's board (${comparison.expected.length} tips)`);
-    steps.push({ move: move.kind, expectOk, identity: submitted, label: name });
+    steps.push({ move: move.kind, identity: submitted });
   }
   return { fee, targets, steps };
 }
 
-for (const story of stories) {
-  const result = await playStory(story);
-  if (story.slug === 'a-tip-posted-handed-over-edited-and-burned') {
-    const [id] = result.targets.values();
-    const sent = result.steps.filter((step) => step.identity);
-    const heights = [];
-    for (const step of sent) heights.push(await heightOf(step.identity));
-    if (heights.some((height, index) => index > 0 && height <= heights[index - 1])) fail(`${story.slug}: the steps are not in strictly increasing blocks: ${heights.join(',')}`);
-    const askedFrom = [heights[0] - 1, ...heights];
-    for (const [index, since] of askedFrom.entries()) {
-      const found = parseChangeLines(run(TIP_BOARD, ['changes', ...provider, '--fee', String(result.fee), '--about', id, '--since', String(since)]).stdout);
-      const expected = sent.slice(index).map((step) => ({ transaction: step.identity, kind: kindOfMove[step.move], height: heights[sent.indexOf(step)] }));
-      const actual = found.map((change) => ({ transaction: change.transaction, kind: change.kind, height: change.height }));
-      if (JSON.stringify(actual) !== JSON.stringify(expected)) fail(`${story.slug}: changes --since ${since} lists ${JSON.stringify(actual)}, the journey did ${JSON.stringify(expected)}`);
-      else log(`ok   ${story.slug}: changes --since ${since} lists exactly the ${expected.length} later steps`);
+async function checkChanges(slug, result) {
+  const [id] = result.targets.values();
+  const sent = result.steps.filter((step) => step.identity);
+  const heights = [];
+  for (const step of sent) heights.push(await heightOf(step.identity));
+  if (heights.some((height, index) => index > 0 && height <= heights[index - 1])) fail(`${slug}: the steps are not in strictly increasing blocks: ${heights.join(',')}`);
+  const askedFrom = [heights[0] - 1, ...heights];
+  for (const [index, since] of askedFrom.entries()) {
+    const asked = run(TIP_BOARD, ['changes', ...provider, '--fee', String(result.fee), '--about', id, '--since', String(since)]);
+    if (asked.status !== 0) {
+      fail(`${slug}: changes --since ${since} failed: ${asked.stderr.trim()}`);
+      continue;
     }
+    const actual = parseChangeLines(asked.stdout).map((change) => ({ transaction: change.transaction, kind: change.kind, height: change.height }));
+    const expected = sent.slice(index).map((step, offset) => ({ transaction: step.identity, kind: kindOfMove[step.move], height: heights[index + offset] }));
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) fail(`${slug}: changes --since ${since} lists ${JSON.stringify(actual)}, the journey did ${JSON.stringify(expected)}`);
+    else log(`ok   ${slug}: changes --since ${since} lists exactly the ${expected.length} later steps`);
   }
 }
 
-async function fixtureStory(slug, kind) {
-  const story = corpus.stories.find((candidate) => candidate.slug === slug);
+async function fixtureStory(storySlug, kind) {
+  const story = corpus.stories.find((candidate) => candidate.slug === storySlug);
   const cell = story.cells[0];
   const fee = corpus.switches[cell.p].fee;
   const out = cell.m.outs[0];
   const id = `fixture-${kind}/${nameOf(out.name)}`;
-  const name = `${kind} fixture of ${slug}`;
+  const name = `${kind} fixture of ${storySlug}`;
   const content = fresh('content');
   writeFileSync(content, out.content);
   const bundle = fresh('bundle');
   const built = run(FIXTURE, [kind, ...provider, '--fee', String(fee), '--about', id, '--holder', addressOf(out.holder), '--content', content, '--wallet-address', addressOf(out.holder), '--bundle', bundle]);
-  if (built.status !== 0) {
-    fail(`${name}: the fixture could not build: ${built.stderr.trim()}`);
-    return;
-  }
+  if (built.status !== 0) return fail(`${name}: the fixture could not build: ${built.stderr.trim()}`);
   if (kind === 'bundled') inspect(bundle, name);
   const signed = sign(bundle, out.holder);
-  if (signed.status !== 0) {
-    fail(`${name}: the holder's vault could not sign: ${signed.stderr.trim()}`);
-    return;
-  }
+  if (signed.status !== 0) return fail(`${name}: the holder's vault could not sign: ${signed.stderr.trim()}`);
   const sent = kind === 'underpaid' ? run(SINGULAR, ['submit', bundle, '--witnesses', signed.out, ...provider]) : submit(bundle, signed.out);
   const identity = bundleIdentity(bundle);
-  const tips = read(story, fee, id).map((line) => ({ ref: 0, holder: labelOfAddress.get(line.address), name: out.name, content: line.content, txin: line.txin }));
+  const shape = (position) => {
+    const described = run(FIXTURE, ['shape', ...provider, '--fee', String(fee), '--about', id, '--tip', `${identity}#${position}`]);
+    return described.status === 0 ? described.stdout.trim().split('\n').join(', ') : `not live: ${described.stderr.trim()}`;
+  };
+  const tips = read(fee, id).map((line) => ({ ref: 0, holder: labelOfAddress.get(line.address), name: out.name, content: line.content, txin: line.txin }));
   if (kind === 'underpaid') {
     if (cell.m.donation !== fee - 1) fail(`${name}: the fixture donates ${fee - 1}, the model's step donates ${cell.m.donation}`);
     if (sent.status === 0) fail(`${name}: the chain accepted an underpaid post`);
@@ -284,22 +326,30 @@ async function fixtureStory(slug, kind) {
     else log(`ok   ${name}: the read equals the model's board (${comparison.expected.length} tips)`);
     return;
   }
-  if (sent.status !== 0) {
-    fail(`${name}: submission failed: ${sent.stderr.trim()} ${sent.stdout.slice(0, 300)}`);
-    return;
-  }
-  if (tips.some((tip) => tip.txin !== `${identity}#0`)) fail(`${name}: the read shows an output the fixture did not create as the counted one`);
+  if (sent.status !== 0) return fail(`${name}: submission failed: ${sent.stderr.trim()} ${sent.stdout.slice(0, 300)}`);
+  const counted = shape(0);
+  const datumless = shape(1);
+  if (counted !== 'units 2, datum inline') fail(`${name}: the counted output is not two units with an inline datum on the chain: ${counted}`);
+  else if (datumless !== 'units 1, datum none') fail(`${name}: the other output is not one unit with no datum on the chain: ${datumless}`);
+  else log(`ok   ${name}: on the chain, output 0 holds two units with an inline datum and output 1 one unit with none`);
+  const edited = run(TIP_BOARD, ['edit', ...provider, '--tip', `${identity}#1`, '--content', content, '--bundle', fresh('bundle')]);
+  if (edited.status === 0 || !edited.stderr.includes('not a tip')) fail(`${name}: an edit of the datum-less output was not refused as no tip: ${edited.stderr.trim()}`);
+  else log(`ok   ${name}: an edit of the datum-less output is refused: ${edited.stderr.trim()}`);
+  if (tips.some((tip) => tip.txin !== `${identity}#0`)) fail(`${name}: the read shows an output other than the counted one`);
   const comparison = compareBoards(tips, corpus.boards[cell.r.ok]);
   if (!comparison.ok) fail(`${name}: the read differs from the model's board\n  read:  ${comparison.actual.join('\n         ')}\n  model: ${comparison.expected.join('\n         ')}`);
-  else log(`ok   ${name}: one output of two units with a datum and one unit with none read as the model's board (${comparison.expected.length} tips)`);
+  else log(`ok   ${name}: the read counts the bundled output once and not the datum-less one, as the model's board (${comparison.expected.length} tips)`);
 }
 
+for (const story of selected) {
+  const result = await play(story);
+  if (story.slug === 'a-tip-posted-handed-over-edited-and-burned') await checkChanges(story.slug, result);
+}
 if (!only || only.includes('fixtures')) {
   await fixtureStory('a-post-below-the-fee-is-refused', 'underpaid');
   await fixtureStory('controller-posts-a-tip-about-its-own-identifier', 'bundled');
 }
 
-const verdict = failures.length > 0 ? `\nJOURNEY FAIL: ${failures.length} failures` : `\nJOURNEY PASS: ${stories.length} stories`;
-console.log(verdict);
-cleanup();
+await shutdown();
+console.log(failures.length > 0 ? `\nJOURNEY FAIL: ${failures.length} failures` : `\nJOURNEY PASS: ${selected.length} stories and forks`);
 process.exit(failures.length > 0 ? 1 : 0);

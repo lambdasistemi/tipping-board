@@ -8,10 +8,20 @@ module TipBoard.Changes
     ) where
 
 import Cardano.Ledger.Address (Addr)
-import Cardano.Ledger.Mary.Value (AssetName, PolicyID)
+import Cardano.Ledger.Api.Tx (bodyTxL)
+import Cardano.Ledger.Api.Tx.Body (mintTxBodyL)
+import Cardano.Ledger.Mary.Value
+    ( AssetName
+    , MultiAsset (..)
+    , PolicyID
+    )
 import Cardano.Ledger.TxIn (TxId)
 import Control.Exception (throwIO)
+import Control.Monad (when)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
 import Data.Word (Word64)
+import Lens.Micro ((^.))
 import Singular.Registry.Evidence (NoWitness)
 import Singular.Registry.LedgerProvider
     ( Asset
@@ -34,6 +44,7 @@ data Kind
     | HandedOver
     | Burned
     | Altered
+    | Reshaped
     deriving stock (Eq, Show)
 
 data Change = Change
@@ -52,6 +63,7 @@ renderKind = \case
     HandedOver -> "hand-over"
     Burned -> "burn"
     Altered -> "edit-and-hand-over"
+    Reshaped -> "other"
 
 classifyTransaction
     :: PolicyID
@@ -59,12 +71,20 @@ classifyTransaction
     -> Word64
     -> HistoricalTransaction
     -> [Change]
-classifyTransaction policy name height transaction =
-    paired <> posted <> burned
+classifyTransaction policy name height transaction
+    | not (scriptValid transaction) = []
+    | otherwise = paired <> posted <> burned <> reshaped
   where
+    MultiAsset mints = historicalTx transaction ^. bodyTxL . mintTxBodyL
+    minted =
+        fromMaybe 0 (Map.lookup policy mints >>= Map.lookup name)
     spent = countTips policy name (spentOutputs transaction)
     created = countTips policy name (createdOutputs transaction)
     pairs = zip spent created
+    extraCreated = drop (length pairs) created
+    extraSpent = drop (length pairs) spent
+    postedCount = fromInteger (max 0 minted)
+    burnedCount = fromInteger (max 0 (negate minted))
     change kind tip =
         Change
             height
@@ -77,8 +97,11 @@ classifyTransaction policy name height transaction =
         | (before, after) <- pairs
         , Just kind <- [movement before after]
         ]
-    posted = [change Posted tip | tip <- drop (length pairs) created]
-    burned = [change Burned tip | tip <- drop (length pairs) spent]
+    posted = [change Posted tip | tip <- take postedCount extraCreated]
+    burned = [change Burned tip | tip <- take burnedCount extraSpent]
+    reshaped =
+        [change Reshaped tip | tip <- drop postedCount extraCreated]
+            <> [change Reshaped tip | tip <- drop burnedCount extraSpent]
     movement before after =
         case ( tipHolder before /= tipHolder after
              , tipContent before /= tipContent after
@@ -106,6 +129,8 @@ changesWith
     -> Word64
     -> IO [Change]
 changesWith readHistory policy name height = do
+    when (height == maxBound) $
+        throwIO (userError "no block can follow that height")
     opened <-
         readHistory
             (policy, name)

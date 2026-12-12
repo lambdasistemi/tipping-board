@@ -28,7 +28,7 @@ const mutants = [
   {
     name: 'drops burns from the classified changes',
     file: 'src/TipBoard/Changes.hs',
-    from: '    burned = [change Burned tip | tip <- drop (length pairs) spent]',
+    from: '    burned = [change Burned tip | tip <- take burnedCount extraSpent]',
     to: '    burned = []',
   },
   {
@@ -36,6 +36,30 @@ const mutants = [
     file: 'src/TipBoard/Transaction.hs',
     from: 'donation < policyFee policy * toInteger (length outputs\')',
     to: 'donation < policyFee policy',
+  },
+  {
+    name: 'labels every unmatched spent tip a burn, whatever was minted',
+    file: 'src/TipBoard/Changes.hs',
+    from: '    burned = [change Burned tip | tip <- take burnedCount extraSpent]',
+    to: '    burned = [change Burned tip | tip <- extraSpent]',
+  },
+  {
+    name: 'lists the outputs of a body whose script failed',
+    file: 'src/TipBoard/Changes.hs',
+    from: '    | not (scriptValid transaction) = []\n',
+    to: '    | False = []\n',
+  },
+  {
+    name: 'takes an output with no inline datum for a tip',
+    file: 'src/TipBoard/Transaction.hs',
+    from: '    | isNothing (inlineDatum output) =\n',
+    to: '    | False =\n',
+  },
+  {
+    name: 'writes a line break of the content into the row',
+    file: 'src/TipBoard/Options.hs',
+    from: "    '\\n' -> \"\\\\n\"\n",
+    to: "    '\\n' -> \"\\n\"\n",
   },
 ];
 

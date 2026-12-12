@@ -1,6 +1,11 @@
 module Main (main) where
 
-import Cardano.Crypto.Hash.Class (hashFromBytes, hashToBytes)
+import Cardano.Crypto.Hash.Blake2b (Blake2b_256)
+import Cardano.Crypto.Hash.Class
+    ( hashFromBytes
+    , hashToBytes
+    , hashWith
+    )
 import Cardano.Ledger.Address (Addr (..))
 import Cardano.Ledger.Api.Scripts.Data
     ( Data (..)
@@ -9,7 +14,7 @@ import Cardano.Ledger.Api.Scripts.Data
     , hashData
     )
 import Cardano.Ledger.Api.Tx (mkBasicTx)
-import Cardano.Ledger.Api.Tx.Body (mkBasicTxBody)
+import Cardano.Ledger.Api.Tx.Body (mintTxBodyL, mkBasicTxBody)
 import Cardano.Ledger.Api.Tx.Out (TxOut, datumTxOutL, mkBasicTxOut)
 import Cardano.Ledger.BaseTypes (Network (..), mkTxIxPartial)
 import Cardano.Ledger.Coin (Coin (..))
@@ -69,9 +74,19 @@ import TipBoard.Counting
     , Tip (..)
     , countTips
     )
-import TipBoard.Options (parseCommand, parseTxIn)
+import TipBoard.Options
+    ( parseCommand
+    , parseTxIn
+    , renderContent
+    , sinceHeight
+    )
 import TipBoard.Policy (Policy (..), PolicyRefusal (..), tipPolicy)
-import TipBoard.Transaction (Refusal (..), postTx, underpaidMessage)
+import TipBoard.Transaction
+    ( Refusal (..)
+    , postTx
+    , requireTip
+    , underpaidMessage
+    )
 
 policyA :: PolicyID
 policyA =
@@ -205,16 +220,49 @@ historical
     -> [(TxIn, TxOut ConwayEra)]
     -> [(TxIn, TxOut ConwayEra)]
     -> HistoricalTransaction
-historical n spent created =
+historical n = historicalMinting n 0 True
+
+historicalMinting
+    :: Word64
+    -> Integer
+    -> Bool
+    -> [(TxIn, TxOut ConwayEra)]
+    -> [(TxIn, TxOut ConwayEra)]
+    -> HistoricalTransaction
+historicalMinting n minted valid spent created =
     HistoricalTransaction
         { historicalId = case txIn n of TxIn identity _ -> identity
         , historicalCbor = BS.empty
-        , historicalTx = mkBasicTx mkBasicTxBody
+        , historicalTx =
+            mkBasicTx
+                ( mkBasicTxBody
+                    & mintTxBodyL
+                        .~ MultiAsset
+                            (Map.singleton policyA (Map.singleton nameA minted))
+                )
         , spentOutputs = spent
         , referenceOutputs = []
         , createdOutputs = created
-        , scriptValid = True
+        , scriptValid = valid
         }
+
+bundledTip
+    :: Word64 -> Word64 -> Integer -> ByteString -> (TxIn, TxOut ConwayEra)
+bundledTip position holder units content =
+    ( txIn position
+    , mkBasicTxOut (holderAddr holder) (valueOf [(policyA, nameA, units)])
+        & datumTxOutL .~ Datum (dataToBinaryData (Data (Plutus.B content)))
+    )
+
+datumlessTip :: Word64 -> Word64 -> (TxIn, TxOut ConwayEra)
+datumlessTip position holder =
+    ( txIn position
+    , mkBasicTxOut (holderAddr holder) (valueOf [(policyA, nameA, 1)])
+    )
+
+adaOnly :: Word64 -> (TxIn, TxOut ConwayEra)
+adaOnly position =
+    (txIn position, mkBasicTxOut (holderAddr 1) (valueOf []))
 
 tipOut :: Word64 -> Word64 -> ByteString -> (TxIn, TxOut ConwayEra)
 tipOut position holder content =
@@ -355,7 +403,7 @@ main = hspec $ do
                     policyA
                     nameA
                     5
-                    (historical 1 [] [tipOut 11 1 "x"])
+                    (historicalMinting 1 1 True [] [tipOut 11 1 "x"])
                 )
                 `shouldBe` [Posted]
         it "an edit is an edit" $
@@ -368,7 +416,12 @@ main = hspec $ do
                 `shouldBe` [HandedOver]
         it "a burn is a burn, the last tip's included" $
             kindsOf
-                (classifyTransaction policyA nameA 5 (historical 1 [spent] []))
+                ( classifyTransaction
+                    policyA
+                    nameA
+                    5
+                    (historicalMinting 1 (-1) True [spent] [])
+                )
                 `shouldBe` [Burned]
         it "a post of several tips lists each" $
             kindsOf
@@ -376,9 +429,62 @@ main = hspec $ do
                     policyA
                     nameA
                     5
-                    (historical 1 [] [tipOut 11 1 "x", tipOut 12 2 "y"])
+                    (historicalMinting 1 2 True [] [tipOut 11 1 "x", tipOut 12 2 "y"])
                 )
                 `shouldBe` [Posted, Posted]
+        it "two tips consolidated into one output are no burn" $
+            kindsOf
+                ( classifyTransaction
+                    policyA
+                    nameA
+                    5
+                    ( historical
+                        1
+                        [tipOut 10 1 "a", tipOut 11 1 "b"]
+                        [bundledTip 12 1 2 "a"]
+                    )
+                )
+                `shouldBe` [Reshaped]
+        it "a tip whose datum is removed is no burn" $
+            kindsOf
+                ( classifyTransaction
+                    policyA
+                    nameA
+                    5
+                    (historical 1 [spent] [datumlessTip 11 1])
+                )
+                `shouldBe` [Reshaped]
+        it "a datum added to a unit that had none is no post" $
+            kindsOf
+                ( classifyTransaction
+                    policyA
+                    nameA
+                    5
+                    (historical 1 [datumlessTip 10 1] [tipOut 11 1 "x"])
+                )
+                `shouldBe` [Reshaped]
+        it "a burn of one unit among two spent tips lists one burn" $
+            kindsOf
+                ( classifyTransaction
+                    policyA
+                    nameA
+                    5
+                    ( historicalMinting
+                        1
+                        (-1)
+                        True
+                        [tipOut 10 1 "a", tipOut 11 1 "b"]
+                        [tipOut 12 1 "a"]
+                    )
+                )
+                `shouldBe` [Burned]
+        it "an invalid body changes nothing" $
+            classifyTransaction
+                policyA
+                nameA
+                5
+                (historicalMinting 1 1 False [] [tipOut 11 1 "x"])
+                `shouldBe` []
         it "an unchanged tip is no change" $
             kindsOf
                 ( classifyTransaction
@@ -388,6 +494,66 @@ main = hspec $ do
                     (historical 1 [spent] [tipOut 11 1 "before"])
                 )
                 `shouldBe` []
+
+    describe "an input an edit, hand-over or burn accepts" $ do
+        let outputOf' = snd
+        it "accepts an output holding the asset with an inline datum" $
+            requireTip (outputOf' (tipOut 1 1 "x")) `shouldBe` Right ()
+        it "refuses an output holding the asset with no datum" $
+            requireTip (outputOf' (datumlessTip 1 1))
+                `shouldBe` Left (Refused "the output is not a tip: it carries no inline datum")
+        it "refuses an output holding only ada" $
+            requireTip (outputOf' (adaOnly 1))
+                `shouldBe` Left (Refused "the output is not a tip: it holds no tip asset")
+
+    describe "the height asked for" $ do
+        it "is refused when no block can follow it" $ do
+            sinceHeight "18446744073709551615" `shouldBe` Nothing
+            sinceHeight "18446744073709551614"
+                `shouldBe` Just 18446744073709551614
+        it "is refused by the query itself" $
+            changesWith (inclusiveProvider []) policyA nameA maxBound
+                `shouldThrow` anyIOException
+
+    describe "a row of the read" $ do
+        it "holds one tip whatever the bytes of its content" $
+            property $ \bytes ->
+                let row = renderContent (ContentBytes (BS.pack bytes))
+                in  Text.all (`notElem` ['\n', '\r', '\t']) row
+        it "escapes line breaks and tabs in text" $
+            renderContent (ContentBytes "one\ntwo\tthree\\")
+                `shouldBe` "text:one\\ntwo\\tthree\\\\"
+        it "marks bytes that are no text as hex" $
+            renderContent (ContentBytes (BS.pack [255, 254]))
+                `shouldBe` "hex:fffe"
+
+    describe "the compiled policy"
+        $ it
+            "is the code the compiler's own application of the blueprint carries"
+        $ forM_'
+            [
+                ( 0
+                , "87ba32a908c9f74b00d63be1c90125ab79181990fd51a66dd2491cd59cbbb2f1"
+                )
+            ,
+                ( 1000000
+                , "d9239dadb5e6a2d4bf3fae5d01f4391c179fc84626b4e9fc3983f7016f470127"
+                )
+            ,
+                ( 2500000
+                , "b6acf863d5cb0a2a393244168253c3b5e28beb84dbe17653dcaef78c698ccd3b"
+                )
+            ]
+        $ \(fee, expected) ->
+            fmap
+                ( hexOf
+                    . hashToBytes
+                    . hashWith @Blake2b_256 id
+                    . Short.fromShort
+                    . policyCode
+                )
+                (tipPolicy fee)
+                `shouldBe` Right expected
 
     describe "the changes after a height" $ do
         let block height kinds' =

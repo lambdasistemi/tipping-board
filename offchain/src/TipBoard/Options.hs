@@ -5,10 +5,13 @@ module TipBoard.Options
     , providerParser
     , settingsOf
     , parseCommand
+    , sinceHeight
     , parseTxIn
     , parseAddress
     , renderTip
     , renderTxIn
+    , renderContent
+    , escapeRow
     , hex
     , renderChange
     ) where
@@ -23,10 +26,12 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Char8 qualified as Char8
+import Data.Char (isControl)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import Data.Word (Word64)
+import Numeric (showHex)
 import Options.Applicative
     ( Parser
     , ParserResult
@@ -268,7 +273,7 @@ commandParser =
                         <*> feeParser
                         <*> aboutParser
                         <*> option
-                            auto
+                            (maybeReader sinceHeight)
                             ( long "since"
                                 <> metavar "HEIGHT"
                                 <> help "list changes in blocks strictly after this height"
@@ -292,6 +297,11 @@ commandParser =
                     )
                     (progDesc "submit a bundle with the witnesses its signers made")
                 )
+
+sinceHeight :: String -> Maybe Word64
+sinceHeight spelled = do
+    height <- readMaybe spelled
+    if height < maxBound then Just height else Nothing
 
 parseCommand :: [String] -> ParserResult Command
 parseCommand =
@@ -336,9 +346,21 @@ parseTxIn given = case Text.breakOn "#" given of
 renderContent :: Content -> Text
 renderContent = \case
     ContentBytes bytes -> case decodeUtf8' bytes of
-        Right text -> text
+        Right text -> "text:" <> escapeRow text
         Left _ -> "hex:" <> hex bytes
-    ContentOther datum -> "datum:" <> Text.pack (show datum)
+    ContentOther datum -> "datum:" <> escapeRow (Text.pack (show datum))
+
+escapeRow :: Text -> Text
+escapeRow = Text.concatMap $ \character -> case character of
+    '\\' -> "\\\\"
+    '\t' -> "\\t"
+    '\n' -> "\\n"
+    '\r' -> "\\r"
+    _
+        | isControl character || character == '\x2028' || character == '\x2029' ->
+            "\\u"
+                <> Text.justifyRight 4 '0' (Text.pack (showHex (fromEnum character) ""))
+        | otherwise -> Text.singleton character
 
 hex :: ByteString -> Text
 hex = decodeUtfLenient . Base16.encode

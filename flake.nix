@@ -138,6 +138,8 @@
         ];
         text = ''
           cmp onchain/plutus.json offchain/data/plutus.json
+          node scripts/check-singular-pin.mjs
+          node scripts/check-singular-pin.mjs --selftest
           nix develop .#offchain --quiet -c bash scripts/check-format-lint.sh
           echo "the formatter and the linter accept the sources"
           ${tipBoardComponents.tests.unit-tests}/bin/unit-tests

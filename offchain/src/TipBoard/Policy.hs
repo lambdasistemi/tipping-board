@@ -14,6 +14,7 @@ import Cardano.Ledger.Mary.Value (PolicyID (..))
 import Data.Aeson qualified as Aeson
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
+import Data.ByteString.Short (ShortByteString)
 import Data.FileEmbed (embedFile)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -27,6 +28,7 @@ data Policy = Policy
     { policyFee :: Integer
     , policyScript :: Script ConwayEra
     , policyId :: PolicyID
+    , policyCode :: ShortByteString
     }
     deriving stock (Eq, Show)
 
@@ -60,10 +62,12 @@ tipPolicy fee
                 (Left (ValidatorMissing mintValidatorTitle))
                 Right
                 (extractCompiledCode mintValidatorTitle blueprint)
-        let script = scriptFromBytes "tip-board" (applyIntParam fee code)
+        let applied = applyIntParam fee code
+            script = scriptFromBytes "tip-board" applied
         pure
             Policy
                 { policyFee = fee
                 , policyScript = script
                 , policyId = PolicyID (hashScript script)
+                , policyCode = applied
                 }

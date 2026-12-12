@@ -1,0 +1,47 @@
+{
+ "id": 102,
+ "slug": "a-tip-whose-content-spans-several-lines",
+ "title": "A tip whose content spans several lines is posted and edited",
+ "goal": "A row of the read holds one tip whatever the bytes of its content.",
+ "switches": {
+  "fee": 1000000
+ },
+ "evidence": {},
+ "steps": [
+  {
+   "note": "The wallet posts a tip whose content has line breaks and a tab.",
+   "move": {
+    "kind": "post",
+    "outs": [
+     {
+      "holder": "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469",
+      "name": "hash-of-lines",
+      "content": "first line\nsecond line\twith a tab\r\nthird line \\ with a backslash"
+     }
+    ],
+    "donation": 1000000
+   },
+   "evidence": {},
+   "expect": {
+    "ok": true
+   }
+  },
+  {
+   "note": "The holder edits it to another content of several lines.",
+   "move": {
+    "kind": "edit",
+    "ref": 0,
+    "content": "one\n\ntwo\n"
+   },
+   "evidence": {
+    "authorizes": [
+     "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+    ]
+   },
+   "expect": {
+    "ok": true
+   }
+  }
+ ],
+ "forks": []
+}

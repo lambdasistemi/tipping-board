@@ -7,6 +7,7 @@ module TipBoard.Transaction
     , handOverTx
     , burnTx
     , underpaidMessage
+    , requireTip
     ) where
 
 import Cardano.Ledger.Address (Addr (..))
@@ -41,6 +42,7 @@ import Control.Exception (throwIO)
 import Control.Monad (forM_)
 import Data.ByteString (ByteString)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Lens.Micro ((^.))
@@ -203,6 +205,17 @@ tipOutputAt session reference = do
             [(_, output)] -> pure (Right output)
             _ -> refuse "the tip output is not live"
 
+requireTip :: TxOut ConwayEra -> Either Refusal ()
+requireTip output
+    | not holdsAsset =
+        Left (Refused "the output is not a tip: it holds no tip asset")
+    | isNothing (inlineDatum output) =
+        Left (Refused "the output is not a tip: it carries no inline datum")
+    | otherwise = Right ()
+  where
+    MultiAsset assets = tipAssets output
+    holdsAsset = any (any (> 0) . Map.elems) (Map.elems assets)
+
 holderKey :: TxOut ConwayEra -> Either Refusal (KeyHash a)
 holderKey output = case output ^. addrTxOutL of
     Addr _ (KeyHashObj (KeyHash key)) _ -> Right (KeyHash key)
@@ -231,7 +244,7 @@ spendTip session seconds reference shape claim = do
     found <- tipOutputAt session reference
     case found of
         Left refusal -> pure (Left refusal)
-        Right output -> case holderKey output of
+        Right output -> case requireTip output *> holderKey output of
             Left refusal -> pure (Left refusal)
             Right _ -> do
                 let holder = output ^. addrTxOutL

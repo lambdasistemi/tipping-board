@@ -3,7 +3,9 @@ module Main (main) where
 import Cardano.Ledger.Address (Addr)
 import Cardano.Ledger.Alonzo.Scripts (AsIx)
 import Cardano.Ledger.Alonzo.TxWits (Redeemers (..))
+import Cardano.Ledger.Api.Scripts.Data (Datum (..))
 import Cardano.Ledger.Api.Tx (witsTxL)
+import Cardano.Ledger.Api.Tx.Out (datumTxOutL)
 import Cardano.Ledger.Api.Tx.Wits (rdmrsTxWitsL)
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway (ConwayEra)
@@ -27,7 +29,10 @@ import Options.Applicative
     ( Parser
     , auto
     , command
+    , defaultPrefs
     , execParser
+    , execParserPure
+    , handleParseResult
     , help
     , helper
     , hsubparser
@@ -42,8 +47,11 @@ import Options.Applicative
 import PlutusCore.Data qualified as Plutus
 import PlutusTx.Builtins.Internal (BuiltinData (..))
 import Singular.Registry.Capabilities (Capabilities (..))
-import Singular.Registry.Evidence (NoWitness)
-import Singular.Registry.LedgerProvider (Session)
+import Singular.Registry.Evidence (Evidenced (..), NoWitness)
+import Singular.Registry.LedgerProvider
+    ( OutputQuery (..)
+    , Session (..)
+    )
 import Singular.Registry.ProviderSettings (ProviderSettings (..))
 import Singular.Registry.SessionIO (parameters, withLatest)
 import Singular.Registry.Terminal (withReads)
@@ -54,12 +62,15 @@ import Singular.State.Assemble
     , findPayer
     , windowFromTip
     )
+import System.Environment (getArgs)
 import System.Exit (die)
 import TipBoard.AssetName (tipAssetName)
 import TipBoard.Bundle (bundleOf, enterpriseOf, writeBundle)
+import TipBoard.Counting (holdsUnits)
 import TipBoard.Options
     ( Provider
     , parseAddress
+    , parseTxIn
     , providerParser
     , settingsOf
     )
@@ -153,6 +164,51 @@ fixedEvaluation tx =
 
 main :: IO ()
 main = do
+    arguments <- getArgs
+    case arguments of
+        "shape" : rest -> describeOutput rest
+        _ -> buildFixture
+
+describeOutput :: [String] -> IO ()
+describeOutput arguments = do
+    (provider, fee, about, tip) <-
+        handleParseResult
+            ( execParserPure
+                defaultPrefs
+                ( info
+                    ( ( (,,,)
+                            <$> providerParser
+                            <*> option auto (long "fee" <> metavar "N" <> help "the fee")
+                            <*> strOption (long "about" <> metavar "ID" <> help "the identifier")
+                            <*> strOption
+                                (long "tip" <> metavar "TXID#INDEX" <> help "the output to describe")
+                      )
+                        <**> helper
+                    )
+                    ( progDesc
+                        "what one output holds of the tip asset: its units and its datum"
+                    )
+                )
+                arguments
+            )
+    policy <- either (die . renderPolicyRefusal) pure (tipPolicy fee)
+    reference <- either die pure (parseTxIn tip)
+    answer <- withReads nullTracer nullTracer (settingsOf provider) $ \capabilities ->
+        withLatest (capReads capabilities) $ \session -> outputs session (AtTxIn reference)
+    case answer of
+        Right evidenced | [(_, output)] <- value evidenced -> do
+            putStrLn
+                ( "units "
+                    <> show (holdsUnits (policyId policy) (tipAssetName about) output)
+                )
+            putStrLn $ case output ^. datumTxOutL of
+                NoDatum -> "datum none"
+                DatumHash _ -> "datum hash"
+                Datum _ -> "datum inline"
+        _ -> die "the output is not live"
+
+buildFixture :: IO ()
+buildFixture = do
     fixture <-
         execParser
             ( info

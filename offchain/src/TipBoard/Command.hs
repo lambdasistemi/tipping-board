@@ -9,6 +9,7 @@ import Control.Tracer (nullTracer)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
+import Data.ByteString.Short qualified as Short
 import Data.Text (Text)
 import Data.Text.IO qualified as Text.IO
 import Singular.CLI.Session (koiosEnv)
@@ -99,7 +100,9 @@ run = \case
     ShowPolicy fee -> do
         policy <- policyFor fee
         let PolicyID (ScriptHash hash) = policyId policy
-        Text.IO.putStrLn (hex (hashToBytes hash))
+        Text.IO.putStrLn ("policy-id " <> hex (hashToBytes hash))
+        Text.IO.putStrLn
+            ("script " <> hex (Short.fromShort (policyCode policy)))
     Post
         provider
         fee

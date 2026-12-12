@@ -31,6 +31,13 @@ sequenceDiagram
   T-->>U: one line per tip
 ```
 
+## Install
+
+`nix build github:lambdasistemi/tipping-board#tip-board` builds the tool, and
+`nix run github:lambdasistemi/tipping-board#tip-board -- --help` runs it without installing it. From a checkout,
+`nix run .#tip-board -- --help` does the same. The wallet side is Singular's:
+`nix run github:lambdasistemi/singular?dir=offchain#singular -- wallet sign --help`.
+
 ## What you need
 
 - The provider: a Koios-shaped service and the network it serves, given to every command that reads or sends as
@@ -46,23 +53,31 @@ sequenceDiagram
 
 | Command | What it does |
 |---|---|
-| `tip-board policy --fee N` | prints the policy id for the fee N; refuses a negative fee |
+| `tip-board policy --fee N` | prints the policy id and the applied script, one per line (`policy-id HEX`, `script HEX`), for the fee N; refuses a negative fee |
 | `tip-board post --fee N --about ID --output ADDRESS=FILE ... --donation D --wallet-address A --bundle OUT` | mints one tip per `--output`, each to its address with the content of its file, donating D; the wallet at A funds the post and signs |
 | `tip-board edit --tip TXID#INDEX --content FILE --bundle OUT` | recreates the tip with the new content, for the same holder |
 | `tip-board hand-over --tip TXID#INDEX --to ADDRESS --bundle OUT` | recreates the tip at ADDRESS with the same content |
 | `tip-board burn --fee N --tip TXID#INDEX --bundle OUT` | burns the tip's unit; no donation; refused when the policy for N is not the tip's |
-| `tip-board read --fee N --about ID` | lists the tips about ID: output reference, holder address, content |
-| `tip-board changes --fee N --about ID --since HEIGHT` | lists what happened to the tips about ID in blocks after HEIGHT: block height, transaction, post, edit, hand-over or burn |
+| `tip-board read --fee N --about ID` | lists the tips about ID, one row of three tab-separated fields per tip: output reference, holder address, content |
+| `tip-board changes --fee N --about ID --since HEIGHT` | lists what happened to the tips about ID in blocks strictly after HEIGHT, one row of five tab-separated fields: block height, transaction, post, edit, hand-over, burn or other, holder address, content |
 | `tip-board submit BUNDLE --witnesses FILE ...` | sends a bundle once its witnesses are made |
 
 The identifier is hashed with blake2b-256 to give the tip asset's name, so the same identifier always finds the
 same tips. A tip is the content as an inline datum on an output that holds the tip asset.
 
+## How a row shows the content
+
+A row is always one line. The content starts with its kind: `text:` for bytes that are UTF-8 text, with a backslash,
+a tab, a line break, a carriage return and any other control character written as `\\`, `\t`, `\n`, `\r` and
+`\uXXXX`; `hex:` for bytes that are not text, in hex; `datum:` for an inline datum that is not bytes.
+
 ## What the tool refuses
 
 - A post whose donation is below the fee times its outputs: the tool says "the treasury donation is below the
   fee for the tips posted" and builds nothing.
-- An edit, hand-over or burn of an output that is not live, or whose holder is a script address.
+- An edit, hand-over or burn of an output that is not live, whose holder is a script address, or that is not a tip: an output that holds no tip asset or carries no inline datum is refused as no tip.
+- A burn whose fee gives a policy other than the tip asset's.
+- A height for `--since` that no block can follow.
 - An edit, hand-over or burn signed by a wallet that does not hold the tip: `singular wallet sign` refuses it
   because the wallet's address is not among the bundle's signers, and writes nothing. The bundle names the enterprise
   address of the holder's payment key as its signer, so a holder at a base address signs with the same vault.
@@ -85,10 +100,19 @@ in the same way.
 
 ## How it is held to the model
 
-On a development chain every story of [the stories page](stories.md) that the commands can express is played:
-each step is built by the tool, signed by a wallet's vault with `singular wallet sign` and submitted, and after
-each step `tip-board read` is mapped to the model's board and compared with the board the Lean driver computes
-for that step. The unit tests cover the hashing, the counting over every output shape, the refusals, the range
-asked of the history, the classification of each change, the bundle and the absence of any key option, and a
-set of mutants of the reader each fails a test. `nix run .#offchain-check` runs the first, and
-`nix run .#journey-check` the second; each is a job of the repository's continuous integration.
+On a development chain the journey plays every story and fork of [the stories page](stories.md) that one command
+per step can express: 27 stories and forks, and the journey's own two scenarios. Not played are the stories whose first step posts about several
+identifiers at once (three tips in one transaction, and three tips donating two fees, with their forks) and the fork
+of a post with nothing to post, which the command line refuses before it runs. Each step is built by the tool, its
+bundle checked by Singular's bundle inspection, signed by a wallet's vault with `singular wallet sign` and
+submitted; after each step `tip-board read` is mapped to the model's board and compared with the board the Lean driver
+computes for that step, from the simulator's corpus for its stories and from the journey's own scenario files for the
+traces it adds: the history of one identifier through a hand-over and a burn, and a content that spans lines.
+
+Two checks use a transaction the tool never builds: one bundle that puts two tip units in one output with a datum and
+one unit in another with none, and a post that donates less than the fee, which the ledger refuses by failing the
+policy. The unit tests cover the hashing, the compiled policy against the compiler's own application of the blueprint,
+the counting over every output shape, what an edit accepts, the refusals, the range asked of the history, the
+classification of each change from the transaction itself, the row format, the bundle and the absence of any key
+option, and mutants of each of these fail a test. `nix run .#offchain-check` runs the unit tests and the mutants, and
+`nix run .#journey-check` the journey; each is a job of the repository's continuous integration.
