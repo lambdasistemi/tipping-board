@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../lean"
-goals=${GOALS:-TipBoard/Goals.lean}
-names=$(grep -oE '^theorem [A-Za-z0-9_.]+' "$goals" | awk '{print $2}')
-count=$(printf '%s\n' "$names" | grep -c .)
-if [ "$count" -eq 0 ]; then
-  echo "no theorem found in $goals" >&2
-  exit 1
-fi
+goals=${GOALS:-"TipBoard/Goals.lean TipBoard/PolicyGoals.lean"}
 probe=$(mktemp --suffix=.lean)
+imports=$(mktemp)
+prints=$(mktemp)
 out=$(mktemp)
-trap 'rm -f "$probe" "$out"' EXIT
-{
-  echo 'import TipBoard.Goals'
-  while read -r n; do echo "#print axioms TipBoard.$n"; done <<<"$names"
-} >"$probe"
+trap 'rm -f "$probe" "$imports" "$prints" "$out"' EXIT
+count=0
+for goal in $goals; do
+  module=$(echo "${goal%.lean}" | tr / .)
+  names=$(grep -oE '^theorem [A-Za-z0-9_.]+' "$goal" | awk '{print $2}')
+  found=$(printf '%s\n' "$names" | grep -c . || true)
+  if [ "$found" -eq 0 ]; then
+    echo "no theorem found in $goal" >&2
+    exit 1
+  fi
+  count=$((count + found))
+  echo "import $module" >>"$imports"
+  while read -r n; do echo "#print axioms TipBoard.$n" >>"$prints"; done <<<"$names"
+done
+cat "$imports" "$prints" >"$probe"
 lake env lean "$probe" >"$out" 2>&1 || { cat "$out" >&2; exit 1; }
 reported=$(grep -c "depends on axioms\|does not depend on any axioms" "$out" || true)
 if [ "$reported" -ne "$count" ]; then
