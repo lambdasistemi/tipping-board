@@ -8,6 +8,8 @@ burns it; nothing is refunded. The board judges nothing about a tip's content. O
 OOBI: where an identifier's key event log is served. Discovery needs nothing on chain from the tip
 board: the tips about an identifier are the unspent outputs holding its tip asset, served by a ledger
 index by asset that is not yet delivered. Parsing, ranking and acting on tips are outside the design.
+Discovery is described in the Discovery
+section of the design page: https://lambdasistemi.github.io/tipping-board/design/#discovery
 
 The tip board is stated in Lean first (`lean/`), and a simulator page is built from that model
 (`simulator/`). The minting policy and a command line come after the model has been played and
