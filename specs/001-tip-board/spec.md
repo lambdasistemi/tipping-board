@@ -10,7 +10,8 @@ played and accepted.
   that identifier. Its content is opaque to the tip board. One use: a KERI OOBI, a URL where an
   identifier's key event log is served, with a date. Whoever reads tips fetches what they point to,
   verifies it themselves (KERI events and receipts are self-verifying) and ignores tips that do not
-  check out. How tips are discovered, read and ranked is the reader's business, outside this design.
+  check out. How a reader finds tips, ranks them and acts on them is the reader's business, outside
+  this design; what counts as one tip is part of it (below).
 - **A tip asset is minted under the tip board's own policy.** Its name is the full hash of the target
   identifier, with no suffix. Several tips about one target are several units of one asset, in
   different outputs.
