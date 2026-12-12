@@ -42,4 +42,4 @@ flowchart TB
 - Bytes: CBOR datums, asset-name encoding, the hash function, signatures.
 - Minimum ADA and transaction fees.
 - Wallet outputs that bundle several tip asset units or hold one without a datum: the policy cannot prevent them.
-- What the content means, what a URL serves, and how a reader finds, ranks and acts on tips. What counts as one tip, one per output that carries an inline datum, is part of the design; outputs that bundle several units or hold one without a datum are outside the model.
+- What the content means, what a URL serves, and how a reader parses, ranks and acts on tips. How tips are discovered is in the [Discovery](design.md#discovery) section of the design. What counts as one tip, one per output that carries an inline datum, is part of the design; outputs that bundle several units or hold one without a datum are outside the model.

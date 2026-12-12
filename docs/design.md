@@ -28,6 +28,31 @@ The policy runs only when tip assets are minted or burned. Editing and handing o
 wallet transactions: no script of the tip board runs, and the ledger's rule that spending an output
 needs its owner is what makes them the holder's acts.
 
+## Discovery
+
+You are building a reader and want to know how it finds the tips about an identifier. The tip board
+puts nothing on chain for that: tips stay in the holders' wallets, and there is no shared address
+and no board root.
+
+The tips about an identifier are every unspent output that holds the asset made of the tip board's
+policy and the hash of that identifier. A reader asks a ledger provider that commits the set of
+unspent outputs indexed by asset. The provider answers with inclusion proofs for the outputs it
+returns, with completeness proofs once it specifies them, and with incremental updates, which are
+the difference between two block roots over that asset's range.
+
+```mermaid
+flowchart LR
+  reader["whoever reads tips"] -- "unspent outputs holding the tip asset for the hash of X" --> index["ledger index by asset (not yet delivered)"]
+  index -- "the outputs, with proofs" --> reader
+  index -- "commits the unspent output set" --> ledger["the ledger"]
+```
+
+**Not yet delivered.** The ledger index by asset is Lockness work and does not exist yet; asset
+indexes are a listed gap there. Until it does, readers cannot rely on proofs from it, and this
+design does not say how they find tips in the meantime.
+
+How a reader parses a tip's content, ranks tips and acts on them stays outside the design.
+
 ## Decisions
 
 | Decision | Chosen | Rejected, and why |
@@ -39,6 +64,7 @@ needs its owner is what makes them the holder's acts.
 | What a burn costs | Nothing, and it returns nothing | A burn fee or a refund: the holder already keeps the output's value, and a refund needs a script that holds it |
 | Who controls a tip | Whoever holds the tip asset | A writer key in the datum: it would add a signature to check and a way for a tip to be stuck with a lost key; handing a tip over is harmless because a tip claims nothing about who posted it |
 | Whether the tip board knows what an identifier is | No: the content is opaque | Reading checkpoints or key event logs: the tip board is useful to anything that wants to leave a note about anything, and a KERI OOBI is one use |
+| How tips are discovered | Nothing on chain: a ledger index by asset answers "every unspent output holding this tip asset" | A shared address or a board root: it would put a script and a contended output on every post and edit, to answer a question the ledger can answer from the asset |
 
 ## The fee, exactly
 
