@@ -8,30 +8,29 @@ realizes the model's `Board`. The Lean model, the policy and the simulator do no
 
 | Piece | From | Used for |
 |---|---|---|
-| `singular-ledger-provider` | Singular `offchain/singular-ledger-provider` | `Session`, `OutputQuery` (`AtAddress`, `HoldingAsset`, `AtTxIn`), `history` with `HistoryRange`, `Bundle`, `Wallet`, `SessionServices` (`parameters`, `evaluateTx`, `validityUpper`) |
-| `koios-ledger-provider` and `koios-http` | Singular | the one backend, chosen where the provider is opened (`Singular.Registry.Terminal.newCapabilities` over `ProviderSettings`: URL, network magic, optional token file, time directory) |
-| `singular-registry` | Singular `offchain/lib` | `Blueprint` loading, `applyIntParam`, `extractScriptHash`, `extractCompiledCode` |
-| `cardano-tx-tools:tx-build` | cardano-tx-tools | `TxBuild` (`spend`, `mint`, `payTo'`, `donateToTreasury`, `requireSignature`, `attachScript`, `collateral`, `validTo`, `build`) |
+| `singular-ledger-provider` | Singular `offchain/singular-ledger-provider` | `Session`, `OutputQuery` (`AtAddress`, `HoldingAsset`, `AtTxIn`), `history` with `HistoryRange`, `Bundle`, `Wallet`, `SessionIO` (`withLatest`, `outputsAt`, `parameters`, `validityUpper`) |
+| `koios-ledger-provider` and `koios-http` | Singular | the one backend, chosen where the provider is opened (`Singular.Registry.Terminal.newCapabilities` over `ProviderSettings`: `--koios-url`, `--network-magic`, optional `--koios-token-file`, `--network-time`, the flag names Singular's own commands use) |
+| `singular-registry` | Singular `offchain/lib` | `Blueprint` loading and `extractCompiledCode`, `applyIntParam`, and `Singular.State.Assemble` (`findPayer`, `assembleTransaction`, `windowFromTip`) which hands a `TxBuild` program to the transaction builder with the session's script evaluator |
+| `cardano-tx-tools:tx-build` | cardano-tx-tools | `TxBuild` (`mint`, `payTo'`, `donateToTreasury`, `requireSignature`, `attachScript`, `collateral`, `validTo`, `build`) |
 | `singular` and `devnet` executables | Singular flake, same revision as the Haskell pin | `wallet create`, `wallet sign`, `submit` and the development chain with its Koios-shaped provider, used by the journey only |
 
-Singular is pinned in `offchain/cabal.project` (`source-repository-package`, `subdir: offchain`) and as a flake input
-at the same revision; one check compares the two, as cardano-keri's `singular-pin-agreement` does. The Haskell build
-is haskell.nix, GHC 9.12, CHaP, the constraint set and native-library overrides copied from cardano-keri's
-`offchain/flake.nix` and `cabal.project`, which build the same Singular closure.
+Singular is pinned in `offchain/cabal.project` (`source-repository-package`, three subdirectories) and as a flake input
+at the same revision, with Singular's own `flake.lock` for the Haskell toolchain, so the dependency closure is the one
+Singular builds. One check compares the two revisions.
 
 ## Layout
 
 ```
 offchain/
   tip-board.cabal            library, executable tip-board, executable tip-board-fixture, test suite unit-tests
-  cabal.project  flake wiring (nix/)  fourmolu.yaml
+  cabal.project  flake.nix  nix/project.nix
   app/Main.hs                the command line, nothing else
   src/TipBoard/
     AssetName.hs             tipAssetName: blake2b-256 of the identifier's UTF-8 bytes
     Policy.hs                the committed blueprint applied to a fee: script, policy id; negative fee refused
     Counting.hs              what counts as one tip, over output shapes (pure)
     Read.hs                  the read: provider session -> outputs holding the asset -> Counting
-    Changes.hs               the history of one asset since a height, each transaction classified (pure classifier)
+    Changes.hs               the history of one asset after a height, each transaction classified (pure classifier)
     Transaction.hs           post, edit, hand-over, burn: each a TxBuild program over one session
     Bundle.hs                a built transaction as a Singular bundle (writer's claims, signers, deadline)
     Command.hs               option parsing, refusals, rendering
@@ -41,8 +40,9 @@ specs/003-command-line/      this folder
 docs/command-line.md         the tool's page
 ```
 
-Each module has one responsibility and no dependency on a later one in the list. `Counting` and the classifier in
-`Changes` are pure so a property test can drive them without a provider.
+Each module has one responsibility and depends only on modules earlier in the list. `Counting` and the classifier in
+`Changes` are pure so a property test can drive them without a provider. The committed blueprint is embedded at build
+time from `onchain/plutus.json`; the package source for the build is `offchain/` plus that one file.
 
 ## Names, content, counting
 
@@ -60,56 +60,67 @@ Each module has one responsibility and no dependency on a later one in the list.
 
 ## How each command builds its transaction
 
-Every command acquires one session (`withLatest`), reads protocol parameters, the wallet's outputs and what it
-spends, builds with `TxBuild`, lets `build` balance and evaluate, and hands the result to `Bundle`. Fee payment and
-change use the holder's own ada-only outputs (outputs holding any asset are never spent for the fee); with none, the
-command refuses by name. Collateral is one such output. The validity upper bound is the tip's slot plus
-`--valid-for` seconds (default 3600) through `validityUpper`; the bundle records it as its deadline.
+Every command acquires one session (`withLatest`), finds its payer (`findPayer`: an ada-only output of the signer's
+address that funds the fee and secures the collateral; an address with none, or whose payment credential is a script, is
+refused by name), builds with a `TxBuild` program through `assembleTransaction`, and hands the result to `Bundle`.
+The validity upper bound is the tip's slot plus `--valid-for` seconds (default 3600) through `windowFromTip`; the bundle
+records it as its deadline.
 
 | Command | Inputs | Mint | Outputs | Required signer |
 |---|---|---|---|---|
-| `post` | the wallet address's ada-only outputs | `+K` of (policy, name), redeemer `Constr 0 []` | K outputs to the wallet address, each one unit with the content as inline datum and its minimum ada; change | the wallet's key hash |
-| `edit` | the tip output and the holder's ada-only outputs | none | the tip's value to the same address with the new inline datum; change | the holder's key hash (the tip output's address, which must be a key address) |
-| `hand-over` | as `edit` | none | the tip's value to ADDRESS with the old datum; change | the holder's key hash |
-| `burn` | as `edit` | `-1` of (policy, name), same redeemer | none for the tip (its other value returns as change); no donation | the holder's key hash |
+| `post` | the payer's funding output | `+K` of (policy, name), one unit per `--output`, redeemer `Constr 0 []` | K outputs, one per `--output ADDRESS=FILE`: that address, one unit, that file's bytes as the inline datum, minimum ada; change | the payer's payment key hash |
+| `edit` | the tip output and the holder's funding output | none | the tip's value to the same address with the new inline datum; change | the holder's payment key hash |
+| `hand-over` | as `edit` | none | the tip's value to ADDRESS with the old datum; change | the holder's payment key hash |
+| `burn` | as `edit` | `-1` of (policy, name), same redeemer | none for the tip (its other value returns as change); no donation | the holder's payment key hash |
 
 - `post` donates `D` (`donateToTreasury`). A donation below the fee is refused by the tool before building, naming the
   fee and the donation, unless `--force-donation` is given. With it the script cannot be evaluated, so each redeemer
   carries a fixed budget (half the protocol's per-transaction maximum), the bundle says so in its claims, and the
-  ledger's refusal at submission is the proof the policy is enforced.
-- `edit`, `hand-over` and `burn` read the tip by `AtTxIn`; the tip's policy id, asset name and quantity come from the
-  output itself, so these commands need no `--fee` and no identifier. A reference that is not live is refused by name.
-- The reference script option is not used: the policy is a small script and travels in the witness set.
+  ledger's refusal at submission is the proof the policy is enforced. Outputs of a post may share an address or a
+  content; each output holds exactly one unit.
+- `edit` and `hand-over` read the tip by `AtTxIn` and need no `--fee`: the tip's asset and quantity come from the
+  output. `burn` takes `--fee N`: it applies the committed blueprint to N and refuses by name when that policy id is not
+  the tip asset's, because the applied script is the witness a burn needs and an output carries only its hash. A
+  reference that is not live is refused by name. The policy travels in the witness set, not as a reference script.
+- A tip held at a script address is refused by name by `edit`, `hand-over` and `burn`. A tip held at a base address is
+  held by its payment key, which is what signs.
 
 ## The bundle and `singular wallet sign`
 
 `Bundle.hs` builds a `Singular.Registry.Bundle.Bundle` value with the library's own codec: version 1, command
-`tip-board <command>`, the network magic of the provider, no state token, `bundleSigners` = the holder's bech32
-address, one transaction in the `Unwitnessed Tx ConwayEra` envelope, identity = body hash, deadline = validity upper
-bound, effects = one line per claim (`posts 3 units of <name-hex>`, `donates 1000000 lovelace`, `edits <txin>`). It is
-written with `encodeBundle` and checked with `checkBundle` before the file is written, so a bundle the tool writes is
-one `wallet sign` accepts offline. `tip-board submit` delegates to Singular's submit planner and sender over the same
-files (`Singular.CLI.Submit`'s library entry points), so `singular submit` and `tip-board submit` accept the same
-witness files. The journey runs `singular wallet sign` and `singular submit` on every bundle and runs Singular's
-bundle inspection (`BundleInspection`: balance, fee, integrity hash, collateral, validity) on each bundle the tool
-wrote; an inspection failure fails the journey.
+`tip-board <command>`, the network magic of the provider, no state token, one transaction in the
+`Unwitnessed Tx ConwayEra` envelope, identity = body hash, deadline = validity upper bound, effects = one line per claim
+(`posts 3 units of <name-hex>`, `donates 1000000 lovelace`, `edits <txin>`). `bundleSigners` is the bech32 enterprise
+address of the payment key that must sign (the poster, or the tip's holder), whatever the holder address's staking
+part, because `singular wallet sign` requires its vault's own enterprise address among the signers; a bundle that
+listed a base address would be refused for the rightful holder. The bundle is written with `encodeBundle` after
+`checkBundle` accepts it, so a bundle the tool writes is one `wallet sign` accepts offline.
+
+`tip-board submit` delegates to Singular's submit planner and sender over the same files (`Singular.CLI.Submit`'s
+library entry points), so `singular submit` and `tip-board submit` accept the same witness files. The journey runs
+`singular wallet sign` and `singular submit` on every bundle and runs Singular's bundle inspection
+(`BundleInspection`: balance, fee, integrity hash, collateral, validity) on each bundle the tool wrote; an inspection
+failure fails the journey.
 
 No command takes a key, a passphrase or a key file: the option parser has none, and a test enumerates the parser's
 options and refuses any whose name mentions a key or passphrase.
 
 ## `changes`
 
-`changes --fee N --about ID --since H` opens a session and reads `history (policyId, name) (HistoryRange (Just H)
-Nothing)` as a stream, block by block. Each transaction in a block is classified from its own material
-(`HistoricalTransaction`): the mint of the asset (positive: post; negative: burn), else the tip output it spends and
-the one it creates (holder differs: hand-over; datum differs: edit). The output lists block height, transaction id,
-the kind, the holder and the content after. A transaction that does both a holder change and a datum change is listed
-as `other` with both facts. All targets at once is out of scope (the provider reads history per asset).
+`changes --fee N --about ID --since H` opens a session and reads `history (policyId, name) (HistoryRange (Just (H+1))
+Nothing)` as a stream, block by block. The provider's range bounds are inclusive and the command lists blocks strictly
+after H, so it asks from H+1; the unit test over a recorded range with a transaction at H requires that it is absent.
+Each transaction in a block is classified from its own material (`HistoricalTransaction`): the mint of the asset
+(positive: post; negative: burn), else the tip output it spends and the one it creates (holder differs: hand-over;
+datum differs: edit). The output lists block height, transaction id, the kind, the holder and the content after. A
+transaction that changes both holder and datum is listed as `other` with both facts. All targets at once is out of scope
+(the provider reads history per asset). The property test over generated transactions requires that every kind,
+burn included, is classified as itself.
 
 ## The journey and the model board
 
 `scripts/journey.mjs` runs under `nix run .#journey-check`. It starts Singular's devnet with every wallet funded
-(`--fund-address`, wallets from `singular wallet create` with a passphrase file in the journey's temporary directory,
+(`--fund-address`; wallets from `singular wallet create` with a passphrase file in the journey's temporary directory,
 development chain only), then plays stories from `simulator/tip-board-corpus.json`, the Lean driver's output that
 `simulator-check` already proves current. Nothing about the model is typed in the journey.
 
@@ -122,6 +133,9 @@ development chain only), then plays stories from `simulator/tip-board-corpus.jso
   (the fee), result `r`. After each cell the journey runs `read` for every target of the story, maps each tip to
   (ref, holder label, model name, content) and compares the list, in ref order, with `boards[r.ok]` (or with
   `boards[b]` when `r` is an error): equality is the check.
+- A model post with several outputs is one `post` with one `--output ADDRESS=FILE` per model output, in the move's
+  order: each output's holder label gives its wallet's address and its content a file, so story 12's first move, two
+  holders and two contents under one name, is one transaction.
 - Evidence decides who signs: the wallets of `evidences[e].authorizes`. A move whose holder is not among them is
   attempted with the wrong vault and `wallet sign` must refuse (not among the signers); nothing is submitted and the
   board is `boards[b]`.
@@ -129,50 +143,55 @@ development chain only), then plays stories from `simulator/tip-board-corpus.jso
   refusal; the board is `boards[b]`.
 - Stories played, each with its forks where the commands can express the move: 1 and 2 (post), 4 (underpaid), 6 (edit),
   7 (edit by a non-holder), 9 (hand over, the old holder refused, the new holder edits), 10 and 11 (burn, burn by a
-  non-holder), 12 (two tips about one target), 13 (fee zero). Changes: story 9's target is queried with `changes
-  --since` each height reached, and the output must list exactly the steps after it.
-- **Counting on chain:** the fixture executable `tip-board-fixture` (not shipped in the package's installed tools)
-  builds one bundle that moves two tip units into one output and sends one unit to an output with no datum. It is
-  signed and submitted like any bundle. The expected read is what the fixture built (a record the fixture writes, not
-  the reader's answer): the bundled output counts once, the datum-less output not at all.
-- **Mutant of the journey:** `journey.mjs --selftest` feeds the comparator reads taken from the corpus and then
-  mutated reads (content changed, holder swapped, tip dropped, tip duplicated); each must fail. The check runs it
-  before the chain starts. A second mutant is real: the unit tests carry the counting mutants below.
-
-### Open points for the model
-
-- A model post may hand outputs to several holders in one step (story 12's first move: two outputs, two holders,
-  one name). `post` takes one wallet address, so that move is not one command. Until decided, the journey plays such a
-  move as one `post` per holder, compares the board after the whole move, and states that atomicity is not shown. The
-  alternatives are a repeatable address option on `post` or leaving story 12's first step out.
-- The model's boards have no datum-less or bundled outputs: the counting story is governed by the specification's
-  counting rule, not by a Lean board.
+  non-holder), 12 (two tips about one target), 13 (fee zero).
+- **Changes:** the journey played for `changes` is story 9's trunk (post, hand over, the old holder's refused edit, the
+  new holder's edit) followed by the new holder's burn of the target's last tip. The burn's expected board is the
+  corpus board with no tips and `next` equal to the number of posts so far, looked up in the corpus's board table by
+  that structure (the table holds it: story 10's burn ends there); the lookup fails the journey when absent. After each
+  submitted step the journey reads that step's block height from the provider's transaction information, an endpoint
+  other than the asset history `changes` reads, then runs `changes --since H` for the height of each step and for the
+  height before the post, and requires exactly the later steps, in order, each of its kind: post, hand-over, edit, burn.
+  The last query, after the burn, requires an empty list.
+- **Counting on chain:** the fixture executable `tip-board-fixture` (built from the same package, not installed with the
+  tool) builds one bundle that moves two tip units into one output with the inline datum the fixture is asked for, and
+  sends one further unit to an output with no datum. It is asked for the holder, asset name and content of a corpus
+  post (story 1's); the journey signs and submits it like any bundle and compares the read with the corpus board that
+  post produces, `boards[r.ok]`: the bundled output counts as the one tip, the datum-less output contributes nothing.
+  The fixture records nothing the reader is compared against.
+- **Mutants of the journey:** `journey.mjs --selftest` feeds the comparator reads taken from the corpus and then
+  mutated reads (content changed, holder swapped, tip dropped, tip duplicated); each must fail. The check runs it before
+  the chain starts. The unit tests carry the reader and history mutants below.
 
 ## Checks
 
 | Check | Runs | Fails when |
 |---|---|---|
-| `offchain-check` | build with `-Wall -Werror`, fourmolu check, hlint, `unit-tests`, counting and refusal mutants | any of them; a counting mutant (units counted instead of outputs; datum-less outputs counted) survives |
-| `journey-check` | journey selftest, then the chain journey | a read differs from the model board, a refusal does not come from the signer or ledger, a bundle fails Singular's inspection |
+| `offchain-check` | build with `-Wall -Werror`, fourmolu check, hlint, `unit-tests`, reader mutants | any of them; a mutant (units counted instead of outputs; datum-less outputs counted; the history range taken inclusive; burns dropped from the classifier) survives |
+| `journey-check` | journey selftest, then the chain journey | a read differs from the model board, a refusal does not come from the signer or ledger, a bundle fails Singular's inspection, a `changes` listing differs from the steps played |
 | Docs build | strict MkDocs | a broken page or link |
 
 Unit tests: hashing vectors; `countTips` property over output shapes; negative fee refused and fee zero accepted; the
-policy id for fees 0, 1000000 and a fee beside it equals vectors produced by `aiken blueprint apply` and differs
-across fees; `classify` over generated transactions; the bundle round trip (`decodeBundle . encodeBundle`,
-`checkBundle` accepts); the parser has no key or passphrase option. Mutants of the reader are applied by
-`scripts/check-reader-mutants.sh` (counts units; counts datum-less; ignores the datum): each must fail `unit-tests`.
+policy id for fees 0, 1000000 and a third equals vectors produced by `aiken blueprint apply` and differs across fees;
+`burn` refused when the fee's policy id is not the tip's; `classify` over generated transactions; the range handed to
+the provider by `changes`; the bundle round trip (`decodeBundle . encodeBundle`, `checkBundle` accepts) and signers that
+are enterprise addresses of the holder's payment key for a base-address holder; script-held tips refused by name; the
+parser has no key or passphrase option. Mutants are applied by `scripts/check-reader-mutants.sh`: each must fail
+`unit-tests`.
 
 ## Decisions within the contract
 
 | Choice | Alternative not taken | Consequence |
 |---|---|---|
-| `edit`, `hand-over`, `burn` take no `--fee` | require it | the tip output names its own policy and asset |
+| `edit` and `hand-over` take no `--fee` | require it | the tip output names its own asset |
 | journey in Node | journey in Haskell | the journey drives the shipped binaries as a user does; the corpus is JSON |
 | one provider session per command | several reads | one consistent view per command |
 | tool refuses a below-fee post unless forced | always build | the ledger refusal is reached only by choice, and tested |
+| block heights for the `changes` journey from the transaction-information endpoint | from the same history the command reads | the listing is checked against a second source |
 
 ## Limits
 
 The read is unproved (the provider answers by asset without a proof); the journey runs on a development chain only;
 the equality of boards covers the stories played, not every reachable board; a refusal by the tool (a tip that is not
-live, nothing to post) is not a chain refusal and is shown as the tool's.
+live, nothing to post, a script-held tip) is not a chain refusal and is shown as the tool's; the burn that ends the
+`changes` journey continues a corpus story by one move whose board is found by structure, not computed by the driver for
+that exact state.
