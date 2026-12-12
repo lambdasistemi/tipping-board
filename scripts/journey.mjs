@@ -229,7 +229,7 @@ async function play({ slug, source, cells, fee }) {
       }
       else {
         const wrong = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee + 1), ...base]);
-        if (wrong.status === 0 || !(wrong.stderr.includes('under the policy of this fee') || wrong.stderr.includes('not live'))) fail(`${name}: a burn with another fee was not refused by name: ${wrong.stderr.trim()}`);
+        if (wrong.status === 0 || !(wrong.stderr.includes('holds no unit of the policy for this fee') || wrong.stderr.includes('not live'))) fail(`${name}: a burn with another fee was not refused by name: ${wrong.stderr.trim()}`);
         built = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee), ...base]);
       }
     }
