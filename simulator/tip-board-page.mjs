@@ -94,12 +94,12 @@ function moveLabel(m) {
   if (m.kind === 'handOver') return `hand over #${m.ref}`;
   return `burn #${m.ref}`;
 }
-function pushMove(move, extra, note, who) {
+function pushMove(move, extra, note, who, typed = false) {
   const { record, session } = attempt(cur(), move, extra);
   const parent = node(app.cursor);
   const existing = parent.children.map(node).find(c => equal(c.move, move) && equal(c.extra, normalizeEvidence(extra)));
   if (existing) { goTo(existing.id); return existing; }
-  const n = addChild(app.cursor, { session, record, move, extra: normalizeEvidence(extra), who: who ?? moveLabel(move), say: note, kind: 'move' });
+  const n = addChild(app.cursor, { session, record, move, extra: normalizeEvidence(extra), who: who ?? moveLabel(move), say: note, kind: 'move', typed });
   goTo(n.id);
   return n;
 }
@@ -233,7 +233,7 @@ function renderNarration() {
   const n = node(app.cursor);
   const out = clear($('narration'));
   if (n.record === null) { out.append(h('div', { class: 'say' }, n.say)); return; }
-  const lean = leanVerdict(n.record);
+  const lean = n.typed ? { found: false } : leanVerdict(n.record);
   const ok = n.record.result.ok;
   put(out, h('div', { class: 'say' }, h('span', { class: 'who' }, n.who), ' — ', n.say),
     h('div', { class: 'result ' + (ok ? 'ok' : 'no') }, ok ? 'accepted' : 'refused: ', ok ? null : h('b', {}, n.record.result.error), ok ? null : ' — ' + (REASONS[n.record.result.error] ?? '')),
@@ -351,7 +351,7 @@ function submitPending() {
   let move;
   try { move = currentMove(); } catch (e) { renderWhy(); return; }
   const extra = evidenceFor(cur(), move, $('act-signer').value);
-  pushMove(move, extra, `typed move: ${moveLabel(move)}`, null);
+  pushMove(move, extra, `typed move: ${moveLabel(move)}`, null, true);
 }
 
 function renderLedger() {

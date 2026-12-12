@@ -479,7 +479,7 @@
 </main>
 <pre id="selftest-out" hidden></pre>
 <script>
-/* Source bindings: {"tip-board-core.mjs":"09643f5318abf04575e8ffaf2440358a8cba719e58837867b56f7cf83ca3d124","tip-board-properties.mjs":"db6473d034283e9b55382be045b5ce3935319ab6a0739640e149af9b31880b9f","tip-board-page.mjs":"2dfce4ef10730f4c4fe6750d4531fad007ca5ef4e6b079b931ada3a87dfae7be","tip-board-page-template.html":"ed6b523dffef75f9dc81851ba246888068053006ea40369276e83b82a58283f2"} */
+/* Source bindings: {"tip-board-core.mjs":"09643f5318abf04575e8ffaf2440358a8cba719e58837867b56f7cf83ca3d124","tip-board-properties.mjs":"db6473d034283e9b55382be045b5ce3935319ab6a0739640e149af9b31880b9f","tip-board-page.mjs":"7a2b892398b9becdbf29b9730f6ff796c506c73c4db31166b3f77061667f9721","tip-board-page-template.html":"ed6b523dffef75f9dc81851ba246888068053006ea40369276e83b82a58283f2"} */
 'use strict';
 /* @@MODULE:Core@@ sha256=09643f5318abf04575e8ffaf2440358a8cba719e58837867b56f7cf83ca3d124 */
 const Core = (() => {
@@ -856,12 +856,12 @@ function moveLabel(m) {
   if (m.kind === 'handOver') return `hand over #${m.ref}`;
   return `burn #${m.ref}`;
 }
-function pushMove(move, extra, note, who) {
+function pushMove(move, extra, note, who, typed = false) {
   const { record, session } = attempt(cur(), move, extra);
   const parent = node(app.cursor);
   const existing = parent.children.map(node).find(c => equal(c.move, move) && equal(c.extra, normalizeEvidence(extra)));
   if (existing) { goTo(existing.id); return existing; }
-  const n = addChild(app.cursor, { session, record, move, extra: normalizeEvidence(extra), who: who ?? moveLabel(move), say: note, kind: 'move' });
+  const n = addChild(app.cursor, { session, record, move, extra: normalizeEvidence(extra), who: who ?? moveLabel(move), say: note, kind: 'move', typed });
   goTo(n.id);
   return n;
 }
@@ -995,7 +995,7 @@ function renderNarration() {
   const n = node(app.cursor);
   const out = clear($('narration'));
   if (n.record === null) { out.append(h('div', { class: 'say' }, n.say)); return; }
-  const lean = leanVerdict(n.record);
+  const lean = n.typed ? { found: false } : leanVerdict(n.record);
   const ok = n.record.result.ok;
   put(out, h('div', { class: 'say' }, h('span', { class: 'who' }, n.who), ' — ', n.say),
     h('div', { class: 'result ' + (ok ? 'ok' : 'no') }, ok ? 'accepted' : 'refused: ', ok ? null : h('b', {}, n.record.result.error), ok ? null : ' — ' + (REASONS[n.record.result.error] ?? '')),
@@ -1113,7 +1113,7 @@ function submitPending() {
   let move;
   try { move = currentMove(); } catch (e) { renderWhy(); return; }
   const extra = evidenceFor(cur(), move, $('act-signer').value);
-  pushMove(move, extra, `typed move: ${moveLabel(move)}`, null);
+  pushMove(move, extra, `typed move: ${moveLabel(move)}`, null, true);
 }
 
 function renderLedger() {

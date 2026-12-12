@@ -303,22 +303,32 @@ export function checkPage(html, exhaustive = true) {
 }
 
 const DEFAULT_FEE = 1000000;
-const published = new URL('https://docs.example/simulator/tip-board/index.html');
+const BASES = ['/', '/lambdasistemi/tipping-board/pr-2/'];
 export function docsTarget(href, docsDir = join(ROOT, 'docs')) {
-  const path = decodeURIComponent(new URL(href, published).pathname).replace(/^\/+|\/+$/g, '');
-  const candidates = path === '' ? ['index.md'] : [path + '.md', join(path, 'index.md'), path];
-  return candidates.map(c => join(docsDir, c)).find(c => existsSync(c) && statSync(c).isFile()) ?? null;
+  const found = BASES.map(base => {
+    const from = new URL(base + 'simulator/tip-board/index.html', 'https://docs.example');
+    const to = new URL(href, from);
+    if (to.origin !== from.origin || !to.pathname.startsWith(base)) return null;
+    const path = decodeURIComponent(to.pathname.slice(base.length)).replace(/\/+$/g, '');
+    const candidates = path === '' ? ['index.md'] : [path + '.md', join(path, 'index.md'), path];
+    return candidates.map(c => join(docsDir, c)).find(c => existsSync(c) && statSync(c).isFile()) ?? null;
+  });
+  return found.every(f => f === found[0]) ? found[0] : null;
 }
 
 export function checkDocsClaims(simulatorText, storiesText, stories) {
   const problems = [];
-  for (const need of [/was not asked/i, /typed/i, /fee/i]) if (!need.test(simulatorText)) problems.push('docs/simulator.md does not say when the Lean is not asked: missing ' + need);
+  const simulator = simulatorText.replace(/\s+/g, ' ');
+  for (const need of ["For a step of a story played at the story's own fee", 'For every move you type that opens a new step', 'for any step after the fee was changed', 'The Lean was not asked']) if (!simulator.includes(need)) problems.push('docs/simulator.md does not state the rule for the Lean verdict: missing "' + need + '"');
   const rows = storiesText.split('\n').filter(l => /^\| /.test(l)).slice(1);
   if (rows.length !== stories.length) problems.push('docs/stories.md table has ' + rows.length + ' rows for ' + stories.length + ' stories');
   stories.forEach((sc, i) => {
     if (sc.switches.fee === DEFAULT_FEE) return;
-    const want = sc.switches.fee === 0 ? /fee of nothing|fee is nothing|free/i : new RegExp(String(sc.switches.fee));
-    if (!want.test(rows[i] ?? '')) problems.push('docs/stories.md row ' + sc.id + ' does not say the story sets the fee to ' + sc.switches.fee);
+    const say = n => (n === 0 ? 'nothing' : String(n));
+    if (!(rows[i] ?? '').includes('fee of ' + say(sc.switches.fee))) problems.push('docs/stories.md row ' + sc.id + ' does not say the story sets the fee to ' + say(sc.switches.fee));
+    for (const donation of new Set(sc.steps.filter(x => x.move.kind === 'post').map(x => x.move.donation))) {
+      if (!(rows[i] ?? '').includes('donating ' + say(donation))) problems.push('docs/stories.md row ' + sc.id + ' does not say the story donates ' + say(donation));
+    }
   });
   return problems;
 }
@@ -384,24 +394,44 @@ export function checkControls(html) {
   $('btn-reset').click();
   $('act-submit').click();
   assert(/The Lean was not asked/.test($('narration').textContent), 'a typed move: the Lean was not asked');
+  const story = OB.SCENARIOS[0], first = story.steps[0].move;
+  assert.equal(story.switches.fee, DEFAULT_FEE, 'story 1 runs at the default fee');
+  $('btn-reset').click();
+  $('act-holder').value = first.outs[0].holder; fire(w, $('act-holder'), 'input');
+  $('act-name').value = first.outs[0].name; fire(w, $('act-name'), 'input');
+  $('act-content').value = first.outs[0].content; fire(w, $('act-content'), 'input');
+  $('act-copies').value = String(first.outs.length); fire(w, $('act-copies'), 'input');
+  $('act-donation').value = String(first.donation); fire(w, $('act-donation'), 'input');
+  $('act-submit').click();
+  const typed = OB.node(OB.app.cursor);
+  assert(Core.equal(typed.record.move, first) && typed.record.result.ok, 'the typed move is the first move of story 1');
+  assert(OB.leanVerdict(typed.record).found, 'the corpus holds the Lean verdict for exactly what was typed');
+  assert(/The Lean was not asked/.test($('narration').textContent), 'a typed move that equals a corpus cell: the Lean was not asked');
   });
   section('reset', () => {
   const controls = () => [...d.querySelectorAll('#act-form input, #act-form select')];
   const fresh = createWindow(html).document;
   const initial = new Map([...fresh.querySelectorAll('#act-form input, #act-form select')].map(c => [c.id, c.value]));
-  assert(initial.size >= 11, 'the move form has its controls: ' + initial.size);
+  assert(initial.size >= 11 && initial.has('act-ref'), 'the move form has its controls: ' + initial.size);
   const other = c => {
-    if (c.localName === 'select') { const v = [...c.options].map(o => o.value).find(x => x !== initial.get(c.id)); return v; }
+    if (c.localName === 'select') return [...c.options].map(o => o.value).find(x => x !== initial.get(c.id));
     return c.type === 'number' ? '7' : 'typed by the player';
   };
   for (const kind of ['reset', 'free-play']) {
     pick(1);
     $('btn-reset').click();
     $('act-load').value = '3'; fire(w, $('act-load'), 'change');
-    for (const c of controls().filter(c => c.id !== 'act-kind')) { const v = other(c); if (v !== undefined) { c.value = v; fire(w, c, c.localName === 'select' ? 'change' : 'input'); } }
+    $('act-copies').value = '3'; fire(w, $('act-copies'), 'input');
+    $('act-donation').value = '3000000'; fire(w, $('act-donation'), 'input');
+    $('act-submit').click();
+    assert.equal(OB.cur().board.tips.length, 3, 'a board with several tips');
     $('act-kind').value = 'edit'; fire(w, $('act-kind'), 'change');
+    assert([...$('act-ref').options].length > 2, 'several tips can be chosen');
+    for (const c of controls().filter(c => c.id !== 'act-kind')) { const v = other(c); if (v !== undefined) { c.value = v; fire(w, c, c.localName === 'select' ? 'change' : 'input'); } }
+    $('act-kind').value = 'burn'; fire(w, $('act-kind'), 'change');
     const moved = controls().filter(c => c.value !== initial.get(c.id)).map(c => c.id);
-    assert(moved.length >= 10, 'the form was changed away from its start: ' + moved.join(','));
+    assert.deepEqual(moved.sort(), [...initial.keys()].sort(), 'every control was changed away from its start');
+    assert.notEqual($('act-ref').value, 'missing', 'a tip is selected');
     if (kind === 'reset') $('btn-reset').click(); else { $('story-picker').value = 'free'; fire(w, $('story-picker'), 'change'); }
     const kept = controls().filter(c => c.value !== initial.get(c.id)).map(c => c.id);
     assert.deepEqual(kept, [], kind + ': controls keep what the player left: ' + kept.join(', '));
@@ -409,23 +439,37 @@ export function checkControls(html) {
   }
   });
   section('unreadable', () => {
-  const unreadable = [['post', 'act-copies', '-1'], ['post', 'act-copies', '1.5'], ['post', 'act-copies', ''], ['post', 'act-copies', '99999999999999999999'], ['post', 'act-copies', '1001'],
-    ['post', 'act-donation', '-1'], ['post', 'act-donation', '1.5'], ['post', 'act-donation', ''], ['post', 'act-donation', '9007199254740993'], ['burn', 'act-donation', '-1'], ['burn', 'act-donation', '1.5']];
-  for (const [kind, id, value] of unreadable) {
-    $('btn-reset').click();
-    $('act-kind').value = kind; fire(w, $('act-kind'), 'change');
-    $(id).value = value; fire(w, $(id), 'input');
-    const label = kind + ' ' + id + ' = ' + JSON.stringify(value);
-    assert(/cannot be read/.test($('act-why').textContent), label + ': the preview does not read the move');
-    const before = OB.app.nodes.length;
-    assert($('act-submit').disabled || /cannot be read/.test($('act-submit').parentNode.textContent), label + ': a move that cannot be read can be submitted without a word at the button');
-    $('act-submit').click();
-    assert.equal(OB.app.nodes.length, before, label + ': an unreadable move was submitted');
-    $(id).value = id === 'act-copies' ? '1' : '1000000'; fire(w, $(id), 'input');
-    assert(!$('act-submit').disabled, label + ': the button stays disabled after the move is readable');
-    assert(!/cannot be read/.test($('act-submit').parentNode.textContent), label + ': the reason stays after the move is readable');
-    counts.unreadable += 1;
+  const numbers = [...d.querySelectorAll('#act-fields label')].map(l => ({ input: l.querySelector('input[type="number"]'), kinds: (l.getAttribute('data-for') ?? '').split(' ') })).filter(x => x.input);
+  const kinds = [...$('act-kind').options].map(o => o.value);
+  assert.deepEqual(kinds.sort(), ['burn', 'edit', 'handOver', 'post'], 'every move kind is a choice');
+  const wrong = ['-1', '1.5', '9007199254740993', '99999999999999999999'];
+  const extra = { 'post act-copies': ['', '1001'], 'post act-donation': [''] };
+  const sound = id => (id === 'act-copies' ? '1' : '1000000');
+  for (const kind of kinds) {
+    const shown = numbers.filter(x => x.kinds.includes(kind));
+    for (const { input } of shown) for (const value of [...wrong, ...(extra[kind + ' ' + input.id] ?? [])]) {
+      $('btn-reset').click();
+      $('act-kind').value = kind; fire(w, $('act-kind'), 'change');
+      $(input.id).value = value; fire(w, $(input.id), 'input');
+      const label = kind + ' ' + input.id + ' = ' + JSON.stringify(value);
+      assert(/cannot be read/.test($('act-why').textContent), label + ': the preview does not read the move');
+      const before = OB.app.nodes.length;
+      assert($('act-submit').disabled || /cannot be read/.test($('act-submit').parentNode.textContent), label + ': a move that cannot be read can be submitted without a word at the button');
+      $('act-submit').click();
+      assert.equal(OB.app.nodes.length, before, label + ': an unreadable move was submitted');
+      $(input.id).value = sound(input.id); fire(w, $(input.id), 'input');
+      assert(!$('act-submit').disabled, label + ': the button stays disabled after the move is readable');
+      assert(!/cannot be read/.test($('act-submit').parentNode.textContent), label + ': the reason stays after the move is readable');
+      counts.unreadable += 1;
+    }
+    for (const { input } of numbers.filter(x => !x.kinds.includes(kind))) {
+      $('btn-reset').click();
+      $('act-kind').value = kind; fire(w, $('act-kind'), 'change');
+      $(input.id).value = '-1'; fire(w, $(input.id), 'input');
+      assert(!/cannot be read/.test($('act-why').textContent) && !$('act-submit').disabled, kind + ': a field this move does not use blocks the move: ' + input.id);
+    }
   }
+  assert(counts.unreadable >= 15, 'unreadable inputs were driven: ' + counts.unreadable);
   });
   section('tips-told-apart', () => {
   const labels = [...$('act-load').options].map(o => o.textContent);
@@ -556,6 +600,11 @@ async function selftest(page) {
   caught('a table that cuts the holder and the asset name', "h('td', { class: 'mono' }, t.holder), h('td', { class: 'mono' }, t.name)", "h('td', { class: 'mono', title: t.holder }, short(t.holder)), h('td', { class: 'mono', title: t.name }, short(t.name))", /tips-told-apart:.*shown whole/);
   caught('a page that asks for a favicon', '<link rel="icon" href="data:,">', '', /links:.*icon/);
   caught('a link that leads nowhere in the documentation', 'id="docs-link" href="../../"', 'id="docs-link" href="../../nowhere/"', /links:.*leads nowhere/);
+  caught('a typed move that shows the Lean agreeing', "const lean = n.typed ? { found: false } : leanVerdict(n.record);", "const lean = leanVerdict(n.record);", /lean-asked:.*equals a corpus cell/);
+  caught('a Reset that keeps the board and the chosen tip', "picker.value = 'free'; startFresh(); resetForm(); render(); });\n  $('sw-fee')", "picker.value = 'free'; resetForm(); render(); });\n  $('sw-fee')", /reset:.*act-ref/);
+  caught('a Submit that reads only a post', "    $('act-submit').disabled = true;\n    $('act-submit-note').textContent = reason;\n", "    const post = $('act-kind').value === 'post';\n    $('act-submit').disabled = post;\n    $('act-submit-note').textContent = post ? reason : '';\n", /unreadable:.*burn act-donation/);
+  caught('a home link that leaves the site', 'id="docs-link" href="../../"', 'id="docs-link" href="/"', /links:.*leads nowhere/);
+  caught('a home link to another site', 'id="docs-link" href="../../"', 'id="docs-link" href="https://example.invalid/"', /links:.*leads nowhere/);
   const scenarioLine = /const SCENARIOS = (\[.*\]);\nconst BOARD_LEAN_CORPUS/;
   assert(scenarioLine.test(page), 'scenario mutation target');
   const nine = JSON.parse(page.match(scenarioLine)[1]);
@@ -566,6 +615,12 @@ async function selftest(page) {
   assert.deepEqual(checkDocsClaims(simulatorDoc, storiesDoc, stories), [], 'the docs state what the page does');
   assert(checkDocsClaims(simulatorDoc.replace(/was not asked/g, 'was asked'), storiesDoc, stories).length > 0, 'a doc that does not say when the Lean is not asked is seen');
   assert(checkDocsClaims(simulatorDoc, storiesDoc.replace(/fee (of|is) nothing/g, 'fee'), stories).length > 0, 'a story table that hides a story fee is seen');
+  assert(checkDocsClaims(simulatorDoc, storiesDoc.replace(/fee of nothing/g, 'fee of one lovelace'), stories).length > 0, 'a story table that gives the wrong fee is seen');
+  assert(checkDocsClaims(simulatorDoc, storiesDoc.replace('donating nothing', 'donating one lovelace'), stories).length > 0, 'a story table that gives the wrong donation is seen');
+  for (const [from, to] of [["at the story's own fee", 'at any fee'], ['every move you type', 'a move you type'], ['any step after the fee was changed', 'a step'], ['The Lean was not asked', 'The Lean answered']]) {
+    assert(simulatorDoc.replace(/\s+/g, ' ').includes(from), 'docs rule: ' + from);
+    assert(checkDocsClaims(simulatorDoc.replace(/\s+/g, ' ').replace(from, to), storiesDoc, stories).length > 0, 'a weakened docs rule is seen: ' + to);
+  }
   assert(checkDocsClaims(simulatorDoc, storiesDoc.replace(/\n\| A KERI witness[^\n]*/, ''), stories).length > 0, 'a story table missing a story is seen');
   const forgedBurn = { params: { fee: 1 }, evidence: { authorizes: ['h'] }, board: { tips: [{ ref: 0, holder: 'h', name: 'n', content: 'c' }], next: 1 }, move: { kind: 'burn', ref: 0, donation: 0 } };
   forgedBurn.result = Core.stepBoard(forgedBurn.params, forgedBurn.evidence, forgedBurn.board, forgedBurn.move);
