@@ -48,8 +48,9 @@ treasury donation is below the fee for the tips posted"). The chain stays the au
 underpaid post built outside the tool, with fixed execution units so no local evaluation stops it, and the ledger
 must refuse it.
 
-Every expected board of the journey, including the history story's extended trace, is computed by the Lean driver
-from a scenario file of the journey's own (kept apart from the simulator's scenarios), never chosen by its shape.
+Every expected board of the journey is computed by the Lean driver, never chosen by its shape: from the simulator's
+corpus for the simulator's stories, and from the journey's own scenario files (kept apart from the simulator's) for
+traces the simulator does not have, such as the history story's extended trace.
 
 ## Stories (the model's names)
 
