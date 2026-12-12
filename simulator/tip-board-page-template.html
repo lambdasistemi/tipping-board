@@ -468,7 +468,7 @@
       <summary>What this is <small>and is not</small></summary>
       <p>A transcription of the Lean model in <code>lean/TipBoard/Model.lean</code>. A tip is one output holding one tip asset, in its holder's own wallet, with opaque content as its inline datum. Posting one or many tips is accepted when the transaction's treasury donation is at least the fee for each tip asset it mints. Editing, handing over and burning a tip are the holder's acts: the ledger needs the holder's authorization to spend the output, and the model takes that as given. A burn removes the tip and returns nothing.</p>
       <p>The tip board judges nothing about a tip: not the asset name, not where the tip goes, not the content. An OOBI is one use of the content; the examples on this page carry a KERI identifier, a URL and a date, and free play takes any text.</p>
-      <p>Not here: bytes (CBOR, asset-name encoding, the hash that gives a name from an identifier, signatures; the names here are a stand-in), minimum ADA and transaction fees, wallet outputs that bundle several tip asset units or hold one without a datum, what the content means and what a URL serves, and how tips are discovered, read and ranked.</p>
+      <p>Not here: bytes (CBOR, asset-name encoding, the hash that gives a name from an identifier, signatures; the names here are a stand-in), minimum ADA and transaction fees, wallet outputs that bundle several tip asset units or hold one without a datum, what the content means and what a URL serves, and how a reader finds, ranks and acts on tips (what counts as one tip, one per output that carries an inline datum, is part of the design).</p>
     </details>
   </section>
 </main>

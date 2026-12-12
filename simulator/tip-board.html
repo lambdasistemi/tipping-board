@@ -468,13 +468,13 @@
       <summary>What this is <small>and is not</small></summary>
       <p>A transcription of the Lean model in <code>lean/TipBoard/Model.lean</code>. A tip is one output holding one tip asset, in its holder's own wallet, with opaque content as its inline datum. Posting one or many tips is accepted when the transaction's treasury donation is at least the fee for each tip asset it mints. Editing, handing over and burning a tip are the holder's acts: the ledger needs the holder's authorization to spend the output, and the model takes that as given. A burn removes the tip and returns nothing.</p>
       <p>The tip board judges nothing about a tip: not the asset name, not where the tip goes, not the content. An OOBI is one use of the content; the examples on this page carry a KERI identifier, a URL and a date, and free play takes any text.</p>
-      <p>Not here: bytes (CBOR, asset-name encoding, the hash that gives a name from an identifier, signatures; the names here are a stand-in), minimum ADA and transaction fees, wallet outputs that bundle several tip asset units or hold one without a datum, what the content means and what a URL serves, and how tips are discovered, read and ranked.</p>
+      <p>Not here: bytes (CBOR, asset-name encoding, the hash that gives a name from an identifier, signatures; the names here are a stand-in), minimum ADA and transaction fees, wallet outputs that bundle several tip asset units or hold one without a datum, what the content means and what a URL serves, and how a reader finds, ranks and acts on tips (what counts as one tip, one per output that carries an inline datum, is part of the design).</p>
     </details>
   </section>
 </main>
 <pre id="selftest-out" hidden></pre>
 <script>
-/* Source bindings: {"tip-board-core.mjs":"1ea7135a3786ae4a39f028188ae0d4f68b5b622d8824f45b5d147fd003a9b2b2","tip-board-properties.mjs":"4923d6fe6648095b6f08a39f3da588d05d811ab71f697110da2ae8715ac2518e","tip-board-page.mjs":"a6a1d5aefe7732afd1366c40545be7866100da8e6dfdb5d040aacd44b6ad4aa8","tip-board-page-template.html":"f86b1d3150b7a204ea4f66d478b4c390876c27ccbfebd3c0434821b40e9e82ec"} */
+/* Source bindings: {"tip-board-core.mjs":"1ea7135a3786ae4a39f028188ae0d4f68b5b622d8824f45b5d147fd003a9b2b2","tip-board-properties.mjs":"4923d6fe6648095b6f08a39f3da588d05d811ab71f697110da2ae8715ac2518e","tip-board-page.mjs":"a6a1d5aefe7732afd1366c40545be7866100da8e6dfdb5d040aacd44b6ad4aa8","tip-board-page-template.html":"7cc878da409a30d3b16e9393c409c4f55ddd50e1cf412a2405dce3449c71f355"} */
 'use strict';
 /* @@MODULE:Core@@ sha256=1ea7135a3786ae4a39f028188ae0d4f68b5b622d8824f45b5d147fd003a9b2b2 */
 const Core = (() => {

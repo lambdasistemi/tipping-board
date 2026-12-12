@@ -24,7 +24,7 @@ of the specification and a definition could part, and every value the model leav
 - **The holder's authorization is evidence.** The model takes the ledger's spending rule as a flag per wallet and never restates signatures.
 - **A hand-over keeps the content and an edit keeps the holder.**
 - **A burn observes a donation it never reads**, so that "a burn needs no donation" is a statement about the step.
-- **Tips are modelled as posted**: one unit of the tip asset in one output with its content. Outputs that bundle several units or hold one without a datum are outside the model, because the policy runs only when tip assets are minted or burned.
+- **Tips are modelled as posted**: one unit of the tip asset in one output with its content, which is what counts as one tip: one per output that carries an inline datum. Outputs that bundle several units or hold one without a datum are outside the model, because the policy runs only when tip assets are minted or burned.
 - **The fee is per tip asset and a donation above it is accepted.** Whether it is per tip asset or per transaction, and at least or exactly, is an open question; the model applies per tip asset, at least.
 
 ## Decisions the Lean did not make, and what was done
