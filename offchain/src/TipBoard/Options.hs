@@ -22,14 +22,17 @@ import Cardano.Ledger.BaseTypes (mkTxIxPartial, txIxToInt)
 import Cardano.Ledger.Hashes (extractHash, unsafeMakeSafeHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import Codec.Binary.Bech32 qualified as Bech32
+import Data.Aeson qualified as Aeson
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Char8 qualified as Char8
+import Data.ByteString.Lazy qualified as BSL
 import Data.Char (isControl)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Text.Encoding (decodeUtf8', encodeUtf8)
+import Data.Text.Encoding qualified as Text (decodeUtf8With)
 import Data.Word (Word64)
 import Numeric (showHex)
 import Options.Applicative
@@ -60,7 +63,7 @@ import Options.Applicative
 import Singular.Registry.ProviderSettings (ProviderSettings (..))
 import Singular.Registry.Wallet (bech32Address)
 import Text.Read (readMaybe)
-import TipBoard.Changes (Change (..), renderKind)
+import TipBoard.Changes (Change (..), Kind (..), renderKind)
 import TipBoard.Counting (Content (..), Tip (..))
 
 data Provider = Provider
@@ -82,8 +85,8 @@ data Command
         Text
         FilePath
         Integer
-    | Edit Provider Text FilePath FilePath Integer
-    | HandOver Provider Text Text FilePath Integer
+    | Edit Provider Integer Text FilePath FilePath Integer
+    | HandOver Provider Integer Text Text FilePath Integer
     | Burn Provider Integer Text FilePath Integer
     | Read Provider Integer Text
     | Changes Provider Integer Text Word64
@@ -218,6 +221,7 @@ commandParser =
                 ( info
                     ( Edit
                         <$> providerParser
+                        <*> feeParser
                         <*> tipParser
                         <*> strOption
                             ( long "content"
@@ -234,6 +238,7 @@ commandParser =
                 ( info
                     ( HandOver
                         <$> providerParser
+                        <*> feeParser
                         <*> tipParser
                         <*> strOption
                             ( long "to"
@@ -387,9 +392,34 @@ renderChange :: Change -> Text
 renderChange change =
     Text.intercalate
         "\t"
-        [ Text.pack (show (changeHeight change))
-        , renderTxId (changeTransaction change)
-        , Text.pack (renderKind (changeKind change))
-        , Text.pack (bech32Address (changeHolder change))
-        , renderContent (changeContent change)
-        ]
+        ( [ Text.pack (show (changeHeight change))
+          , renderTxId (changeTransaction change)
+          , Text.pack (renderKind (changeKind change))
+          ]
+            <> case (changeKind change, changeCreated change, changeSpent change) of
+                (Reshaped, _, _) ->
+                    [ "mint=" <> Text.pack (show (changeMint change))
+                    , decodeUtf8Lenient
+                        ( BSL.toStrict
+                            ( Aeson.encode
+                                ( Aeson.object
+                                    [ "spent" Aeson..= map tipJson (changeSpent change)
+                                    , "created" Aeson..= map tipJson (changeCreated change)
+                                    ]
+                                )
+                            )
+                        )
+                    ]
+                (_, tip : _, _) -> [holderOf tip, renderContent (tipContent tip)]
+                (_, [], tip : _) -> [holderOf tip, renderContent (tipContent tip)]
+                _ -> ["", ""]
+        )
+  where
+    holderOf = Text.pack . bech32Address . tipHolder
+    tipJson tip =
+        Aeson.object
+            [ "output" Aeson..= renderTxIn (tipOutput tip)
+            , "holder" Aeson..= holderOf tip
+            , "content" Aeson..= renderContent (tipContent tip)
+            ]
+    decodeUtf8Lenient = Text.decodeUtf8With (\_ _ -> Just '?')

@@ -128,17 +128,19 @@ run = \case
                     donation
                     seconds
             finishWrite provider "post" bundlePath (first renderRefusal built)
-    Edit provider tip contentFile bundlePath seconds -> do
+    Edit provider fee tip contentFile bundlePath seconds -> do
+        policy <- policyFor fee
         reference <- orFail (parseTxIn tip)
         content <- readContent contentFile
         built <- withSession provider $ \_ session ->
-            editTx session seconds reference content
+            editTx session policy seconds reference content
         finishWrite provider "edit" bundlePath (first renderRefusal built)
-    HandOver provider tip to bundlePath seconds -> do
+    HandOver provider fee tip to bundlePath seconds -> do
+        policy <- policyFor fee
         reference <- orFail (parseTxIn tip)
         newHolder <- orFail (parseAddress to)
         built <- withSession provider $ \_ session ->
-            handOverTx session seconds reference newHolder
+            handOverTx session policy seconds reference newHolder
         finishWrite
             provider
             "hand-over"

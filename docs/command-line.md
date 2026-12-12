@@ -55,11 +55,11 @@ sequenceDiagram
 |---|---|
 | `tip-board policy --fee N` | prints the policy id and the applied script, one per line (`policy-id HEX`, `script HEX`), for the fee N; refuses a negative fee |
 | `tip-board post --fee N --about ID --output ADDRESS=FILE ... --donation D --wallet-address A --bundle OUT` | mints one tip per `--output`, each to its address with the content of its file, donating D; the wallet at A funds the post and signs |
-| `tip-board edit --tip TXID#INDEX --content FILE --bundle OUT` | recreates the tip with the new content, for the same holder |
-| `tip-board hand-over --tip TXID#INDEX --to ADDRESS --bundle OUT` | recreates the tip at ADDRESS with the same content |
+| `tip-board edit --fee N --tip TXID#INDEX --content FILE --bundle OUT` | recreates the tip with the new content, for the same holder; refused unless the output holds a unit of the policy for N and an inline datum |
+| `tip-board hand-over --fee N --tip TXID#INDEX --to ADDRESS --bundle OUT` | recreates the tip at ADDRESS with the same content; refused on the same terms |
 | `tip-board burn --fee N --tip TXID#INDEX --bundle OUT` | burns the tip's unit; no donation; refused when the policy for N is not the tip's |
 | `tip-board read --fee N --about ID` | lists the tips about ID, one row of three tab-separated fields per tip: output reference, holder address, content |
-| `tip-board changes --fee N --about ID --since HEIGHT` | lists what happened to the tips about ID in blocks strictly after HEIGHT, one row of five tab-separated fields: block height, transaction, post, edit, hand-over, burn or other, holder address, content |
+| `tip-board changes --fee N --about ID --since HEIGHT` | lists what happened to the tips about ID in blocks strictly after HEIGHT, one row of five tab-separated fields: block height, transaction, post, edit, hand-over, burn or other, holder address, content. A transaction is named post, edit, hand-over or burn only when it spends at most one tip of the asset and creates at most one, and the mint agrees; any other is `other`, and its row gives the net mint and, as JSON, every tip it spent and created, never paired by position |
 | `tip-board submit BUNDLE --witnesses FILE ...` | sends a bundle once its witnesses are made |
 
 The identifier is hashed with blake2b-256 to give the tip asset's name, so the same identifier always finds the
@@ -75,7 +75,7 @@ a tab, a line break, a carriage return and any other control character written a
 
 - A post whose donation is below the fee times its outputs: the tool says "the treasury donation is below the
   fee for the tips posted" and builds nothing.
-- An edit, hand-over or burn of an output that is not live, whose holder is a script address, or that is not a tip: an output that holds no tip asset or carries no inline datum is refused as no tip.
+- An edit, hand-over or burn of an output that is not live, whose holder is a script address, or that is not a tip: an output that holds no unit of the policy for the given fee (an asset of another policy among them) or carries no inline datum is refused as no tip.
 - A burn whose fee gives a policy other than the tip asset's.
 - A height for `--since` that no block can follow.
 - An edit, hand-over or burn signed by a wallet that does not hold the tip: `singular wallet sign` refuses it

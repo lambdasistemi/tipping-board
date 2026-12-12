@@ -205,16 +205,23 @@ tipOutputAt session reference = do
             [(_, output)] -> pure (Right output)
             _ -> refuse "the tip output is not live"
 
-requireTip :: TxOut ConwayEra -> Either Refusal ()
-requireTip output
-    | not holdsAsset =
-        Left (Refused "the output is not a tip: it holds no tip asset")
+requireTip :: Policy -> TxOut ConwayEra -> Either Refusal ()
+requireTip policy output
+    | not holdsUnit =
+        Left
+            ( Refused
+                "the output is not a tip of this fee: it holds no unit of the policy for this fee"
+            )
     | isNothing (inlineDatum output) =
         Left (Refused "the output is not a tip: it carries no inline datum")
     | otherwise = Right ()
   where
     MultiAsset assets = tipAssets output
-    holdsAsset = any (any (> 0) . Map.elems) (Map.elems assets)
+    holdsUnit =
+        maybe
+            False
+            (any (> 0) . Map.elems)
+            (Map.lookup (policyId policy) assets)
 
 holderKey :: TxOut ConwayEra -> Either Refusal (KeyHash a)
 holderKey output = case output ^. addrTxOutL of
@@ -235,16 +242,17 @@ tipAssets output = let MaryValue _ assets = output ^. valueTxOutL in assets
 
 spendTip
     :: Session NoWitness IO
+    -> Policy
     -> Integer
     -> TxIn
     -> (TxOut ConwayEra -> Payer -> Program () -> Either Refusal (Program ()))
     -> Text
     -> IO (Either Refusal Built)
-spendTip session seconds reference shape claim = do
+spendTip session policy seconds reference shape claim = do
     found <- tipOutputAt session reference
     case found of
         Left refusal -> pure (Left refusal)
-        Right output -> case requireTip output *> holderKey output of
+        Right output -> case requireTip policy output *> holderKey output of
             Left refusal -> pure (Left refusal)
             Right _ -> do
                 let holder = output ^. addrTxOutL
@@ -283,13 +291,15 @@ withCommon payer validity body = do
 
 editTx
     :: Session NoWitness IO
+    -> Policy
     -> Integer
     -> TxIn
     -> ByteString
     -> IO (Either Refusal Built)
-editTx session seconds reference content =
+editTx session policy seconds reference content =
     spendTip
         session
+        policy
         seconds
         reference
         ( \output payer validity ->
@@ -306,13 +316,15 @@ editTx session seconds reference content =
 
 handOverTx
     :: Session NoWitness IO
+    -> Policy
     -> Integer
     -> TxIn
     -> Addr
     -> IO (Either Refusal Built)
-handOverTx session seconds reference newHolder =
+handOverTx session policy seconds reference newHolder =
     spendTip
         session
+        policy
         seconds
         reference
         ( \output payer validity -> case inlineDatum output of
@@ -338,6 +350,7 @@ burnTx
 burnTx session policy seconds reference =
     spendTip
         session
+        policy
         seconds
         reference
         ( \output payer validity ->

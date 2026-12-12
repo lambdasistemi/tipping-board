@@ -26,22 +26,10 @@ const mutants = [
     to: 'Just height',
   },
   {
-    name: 'drops burns from the classified changes',
-    file: 'src/TipBoard/Changes.hs',
-    from: '    burned = [change Burned tip | tip <- take burnedCount extraSpent]',
-    to: '    burned = []',
-  },
-  {
     name: 'charges the fee once for every tip of a post',
     file: 'src/TipBoard/Transaction.hs',
     from: 'donation < policyFee policy * toInteger (length outputs\')',
     to: 'donation < policyFee policy',
-  },
-  {
-    name: 'labels every unmatched spent tip a burn, whatever was minted',
-    file: 'src/TipBoard/Changes.hs',
-    from: '    burned = [change Burned tip | tip <- take burnedCount extraSpent]',
-    to: '    burned = [change Burned tip | tip <- extraSpent]',
   },
   {
     name: 'lists the outputs of a body whose script failed',
@@ -60,6 +48,38 @@ const mutants = [
     file: 'src/TipBoard/Options.hs',
     from: "    '\\n' -> \"\\\\n\"\n",
     to: "    '\\n' -> \"\\n\"\n",
+  },
+  {
+    name: 'pairs the tips of a reshaped transaction by position',
+    file: 'src/TipBoard/Changes.hs',
+    edits: [
+      ['    | length spent > 1 || length created > 1 = [named Reshaped]\n', '    | False = [named Reshaped]\n'],
+      ['        ([before], [after])\n', '        (before : _, after : _)\n'],
+    ],
+  },
+  {
+    name: 'names a burn without a burned unit',
+    file: 'src/TipBoard/Changes.hs',
+    from: '        ([_], []) | minted < 0 -> [named Burned]\n',
+    to: '        ([_], []) -> [named Burned]\n',
+  },
+  {
+    name: 'drops burns from the changes',
+    file: 'src/TipBoard/Changes.hs',
+    from: '        ([_], []) | minted < 0 -> [named Burned]\n',
+    to: '        ([_], []) | minted < 0 -> []\n',
+  },
+  {
+    name: 'names a post without a minted unit',
+    file: 'src/TipBoard/Changes.hs',
+    from: '        ([], [_]) | minted > 0 -> [named Posted]\n',
+    to: '        ([], [_]) -> [named Posted]\n',
+  },
+  {
+    name: 'takes an output holding only another policy for a tip',
+    file: 'src/TipBoard/Transaction.hs',
+    from: '        maybe\n            False\n            (any (> 0) . Map.elems)\n            (Map.lookup (policyId policy) assets)\n',
+    to: '        any (any (> 0) . Map.elems) (Map.elems assets)\n',
   },
 ];
 
@@ -88,14 +108,15 @@ for (const mutant of mutants) {
   const directory = copyOffchain();
   const path = join(directory, mutant.file);
   const source = readFileSync(path, 'utf8');
-  const occurrences = source.split(mutant.from).length - 1;
-  if (occurrences !== 1) {
-    console.log(`MUTANT NOT APPLIED: "${mutant.name}" found ${occurrences} places in ${mutant.file}`);
+  const edits = mutant.edits ?? [[mutant.from, mutant.to]];
+  const missing = edits.filter(([from]) => source.split(from).length - 1 !== 1);
+  if (missing.length > 0) {
+    console.log(`MUTANT NOT APPLIED: "${mutant.name}" did not find exactly one place for ${missing.length} of its edits in ${mutant.file}`);
     problems += 1;
     rmSync(directory, { recursive: true, force: true });
     continue;
   }
-  writeFileSync(path, source.replace(mutant.from, mutant.to));
+  writeFileSync(path, edits.reduce((text, [from, to]) => text.replace(from, to), source));
   const result = attempt(directory);
   const summary = result.stdout.match(/(\d+) examples?, (\d+) failures?/);
   const failed = summary && Number(summary[2]) > 0 ? (result.stdout.match(/^\s+\d+\) .*$/gm) ?? [`${summary[2]} failures`]).map((line) => line.trim()) : [];

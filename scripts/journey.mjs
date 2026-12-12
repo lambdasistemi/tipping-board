@@ -216,8 +216,17 @@ async function play({ slug, source, cells, fee }) {
         holderLabel = found[1].holder;
       }
       const base = ['--tip', tipKey, '--bundle', bundle];
-      if (move.kind === 'edit') built = run(TIP_BOARD, ['edit', ...provider, ...base, '--content', contentFile(move.content)]);
-      else if (move.kind === 'handOver') built = run(TIP_BOARD, ['hand-over', ...provider, ...base, '--to', addressOf(move.holder)]);
+      const otherFee = () => {
+        const wrong = run(TIP_BOARD, [move.kind === 'edit' ? 'edit' : 'hand-over', ...provider, '--fee', String(fee + 1), ...base, ...(move.kind === 'edit' ? ['--content', contentFile(move.content)] : ['--to', addressOf(move.holder)])]);
+        if (found && (wrong.status === 0 || !wrong.stderr.includes('holds no unit of the policy for this fee'))) fail(`${name}: a ${move.kind} under another fee was not refused by name: ${wrong.stderr.trim()}`);
+      };
+      if (move.kind === 'edit') {
+        otherFee();
+        built = run(TIP_BOARD, ['edit', ...provider, '--fee', String(fee), ...base, '--content', contentFile(move.content)]);
+      } else if (move.kind === 'handOver') {
+        otherFee();
+        built = run(TIP_BOARD, ['hand-over', ...provider, '--fee', String(fee), ...base, '--to', addressOf(move.holder)]);
+      }
       else {
         const wrong = run(TIP_BOARD, ['burn', ...provider, '--fee', String(fee + 1), ...base]);
         if (wrong.status === 0 || !(wrong.stderr.includes('under the policy of this fee') || wrong.stderr.includes('not live'))) fail(`${name}: a burn with another fee was not refused by name: ${wrong.stderr.trim()}`);
@@ -332,7 +341,7 @@ async function fixtureStory(storySlug, kind) {
   if (counted !== 'units 2, datum inline') fail(`${name}: the counted output is not two units with an inline datum on the chain: ${counted}`);
   else if (datumless !== 'units 1, datum none') fail(`${name}: the other output is not one unit with no datum on the chain: ${datumless}`);
   else log(`ok   ${name}: on the chain, output 0 holds two units with an inline datum and output 1 one unit with none`);
-  const edited = run(TIP_BOARD, ['edit', ...provider, '--tip', `${identity}#1`, '--content', content, '--bundle', fresh('bundle')]);
+  const edited = run(TIP_BOARD, ['edit', ...provider, '--fee', String(fee), '--tip', `${identity}#1`, '--content', content, '--bundle', fresh('bundle')]);
   if (edited.status === 0 || !edited.stderr.includes('not a tip')) fail(`${name}: an edit of the datum-less output was not refused as no tip: ${edited.stderr.trim()}`);
   else log(`ok   ${name}: an edit of the datum-less output is refused: ${edited.stderr.trim()}`);
   if (tips.some((tip) => tip.txin !== `${identity}#0`)) fail(`${name}: the read shows an output other than the counted one`);

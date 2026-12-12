@@ -7,7 +7,6 @@ module TipBoard.Changes
     , renderKind
     ) where
 
-import Cardano.Ledger.Address (Addr)
 import Cardano.Ledger.Api.Tx (bodyTxL)
 import Cardano.Ledger.Api.Tx.Body (mintTxBodyL)
 import Cardano.Ledger.Mary.Value
@@ -33,8 +32,7 @@ import Singular.Registry.LedgerProvider
     , Session (..)
     )
 import TipBoard.Counting
-    ( Content
-    , Tip (..)
+    ( Tip (..)
     , countTips
     )
 
@@ -51,8 +49,9 @@ data Change = Change
     { changeHeight :: Word64
     , changeTransaction :: TxId
     , changeKind :: Kind
-    , changeHolder :: Addr
-    , changeContent :: Content
+    , changeSpent :: [Tip]
+    , changeCreated :: [Tip]
+    , changeMint :: Integer
     }
     deriving stock (Eq, Show)
 
@@ -73,35 +72,23 @@ classifyTransaction
     -> [Change]
 classifyTransaction policy name height transaction
     | not (scriptValid transaction) = []
-    | otherwise = paired <> posted <> burned <> reshaped
+    | null spent && null created = []
+    | length spent > 1 || length created > 1 = [named Reshaped]
+    | otherwise = case (spent, created) of
+        ([], [_]) | minted > 0 -> [named Posted]
+        ([_], []) | minted < 0 -> [named Burned]
+        ([before], [after])
+            | minted == 0 ->
+                maybe [] (\kind -> [named kind]) (movement before after)
+        _ -> [named Reshaped]
   where
     MultiAsset mints = historicalTx transaction ^. bodyTxL . mintTxBodyL
     minted =
         fromMaybe 0 (Map.lookup policy mints >>= Map.lookup name)
     spent = countTips policy name (spentOutputs transaction)
     created = countTips policy name (createdOutputs transaction)
-    pairs = zip spent created
-    extraCreated = drop (length pairs) created
-    extraSpent = drop (length pairs) spent
-    postedCount = fromInteger (max 0 minted)
-    burnedCount = fromInteger (max 0 (negate minted))
-    change kind tip =
-        Change
-            height
-            (historicalId transaction)
-            kind
-            (tipHolder tip)
-            (tipContent tip)
-    paired =
-        [ change kind after
-        | (before, after) <- pairs
-        , Just kind <- [movement before after]
-        ]
-    posted = [change Posted tip | tip <- take postedCount extraCreated]
-    burned = [change Burned tip | tip <- take burnedCount extraSpent]
-    reshaped =
-        [change Reshaped tip | tip <- drop postedCount extraCreated]
-            <> [change Reshaped tip | tip <- drop burnedCount extraSpent]
+    named kind =
+        Change height (historicalId transaction) kind spent created minted
     movement before after =
         case ( tipHolder before /= tipHolder after
              , tipContent before /= tipContent after

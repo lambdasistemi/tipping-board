@@ -423,15 +423,18 @@ main = hspec $ do
                     (historicalMinting 1 (-1) True [spent] [])
                 )
                 `shouldBe` [Burned]
-        it "a post of several tips lists each" $
-            kindsOf
-                ( classifyTransaction
-                    policyA
-                    nameA
-                    5
-                    (historicalMinting 1 2 True [] [tipOut 11 1 "x", tipOut 12 2 "y"])
-                )
-                `shouldBe` [Posted, Posted]
+        it
+            "a post of several tips is one reshaped change that lists each tip and the mint"
+            $ do
+                let changes =
+                        classifyTransaction
+                            policyA
+                            nameA
+                            5
+                            (historicalMinting 1 2 True [] [tipOut 11 1 "x", tipOut 12 2 "y"])
+                kindsOf changes `shouldBe` [Reshaped]
+                map (length . changeCreated) changes `shouldBe` [2]
+                map changeMint changes `shouldBe` [2]
         it "two tips consolidated into one output are no burn" $
             kindsOf
                 ( classifyTransaction
@@ -463,21 +466,39 @@ main = hspec $ do
                     (historical 1 [datumlessTip 10 1] [tipOut 11 1 "x"])
                 )
                 `shouldBe` [Reshaped]
-        it "a burn of one unit among two spent tips lists one burn" $
-            kindsOf
+        it
+            "a burn of one unit among two spent tips is one reshaped change, never a burn and an edit"
+            $ do
+                let changes =
+                        classifyTransaction
+                            policyA
+                            nameA
+                            5
+                            ( historicalMinting
+                                1
+                                (-1)
+                                True
+                                [tipOut 10 1 "a", tipOut 11 1 "b"]
+                                [tipOut 12 1 "b"]
+                            )
+                kindsOf changes `shouldBe` [Reshaped]
+                map (length . changeSpent) changes `shouldBe` [2]
+                map (length . changeCreated) changes `shouldBe` [1]
+                map changeMint changes `shouldBe` [-1]
+        it
+            "the same two tips recreated in the other order are one reshaped change, no edits"
+            $ kindsOf
                 ( classifyTransaction
                     policyA
                     nameA
                     5
-                    ( historicalMinting
+                    ( historical
                         1
-                        (-1)
-                        True
                         [tipOut 10 1 "a", tipOut 11 1 "b"]
-                        [tipOut 12 1 "a"]
+                        [tipOut 12 1 "b", tipOut 13 1 "a"]
                     )
                 )
-                `shouldBe` [Burned]
+                `shouldBe` [Reshaped]
         it "an invalid body changes nothing" $
             classifyTransaction
                 policyA
@@ -496,15 +517,44 @@ main = hspec $ do
                 `shouldBe` []
 
     describe "an input an edit, hand-over or burn accepts" $ do
-        let outputOf' = snd
-        it "accepts an output holding the asset with an inline datum" $
-            requireTip (outputOf' (tipOut 1 1 "x")) `shouldBe` Right ()
-        it "refuses an output holding the asset with no datum" $
-            requireTip (outputOf' (datumlessTip 1 1))
+        let outputUnder policy' datum =
+                mkBasicTxOut (holderAddr 1) (valueOf [(policy', nameA, 1)])
+                    & datumTxOutL .~ datum
+            inline = Datum (dataToBinaryData (Data (Plutus.B "x")))
+        it
+            "accepts an output holding a unit of the policy with an inline datum"
+            $ do
+                policy <- either (fail . show) pure (tipPolicy 1000000)
+                requireTip policy (outputUnder (policyId policy) inline)
+                    `shouldBe` Right ()
+        it "refuses an output holding a unit of another fee's policy" $ do
+            policy <- either (fail . show) pure (tipPolicy 1000000)
+            other <- either (fail . show) pure (tipPolicy 2500000)
+            requireTip policy (outputUnder (policyId other) inline)
+                `shouldBe` Left
+                    ( Refused
+                        "the output is not a tip of this fee: it holds no unit of the policy for this fee"
+                    )
+        it
+            "refuses an output holding only an asset of an unrelated policy, with an inline datum"
+            $ do
+                policy <- either (fail . show) pure (tipPolicy 1000000)
+                requireTip policy (outputUnder strangerPolicy inline)
+                    `shouldBe` Left
+                        ( Refused
+                            "the output is not a tip of this fee: it holds no unit of the policy for this fee"
+                        )
+        it "refuses an output holding the asset with no datum" $ do
+            policy <- either (fail . show) pure (tipPolicy 1000000)
+            requireTip policy (outputUnder (policyId policy) NoDatum)
                 `shouldBe` Left (Refused "the output is not a tip: it carries no inline datum")
-        it "refuses an output holding only ada" $
-            requireTip (outputOf' (adaOnly 1))
-                `shouldBe` Left (Refused "the output is not a tip: it holds no tip asset")
+        it "refuses an output holding only ada" $ do
+            policy <- either (fail . show) pure (tipPolicy 1000000)
+            requireTip policy (snd (adaOnly 1))
+                `shouldBe` Left
+                    ( Refused
+                        "the output is not a tip of this fee: it holds no unit of the policy for this fee"
+                    )
 
     describe "the height asked for" $ do
         it "is refused when no block can follow it" $ do
