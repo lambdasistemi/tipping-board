@@ -1,0 +1,73 @@
+export const nameOf = (modelName) => modelName.replace(/^hash-of-/, '');
+
+export const tipKey = (tip) => JSON.stringify([tip.ref, tip.holder, tip.name, tip.content]);
+
+export const sortedTips = (tips) => [...tips].sort((a, b) => a.ref - b.ref);
+
+export function compareBoards(actualTips, expectedBoard) {
+  const actual = sortedTips(actualTips).map(tipKey);
+  const expected = sortedTips(expectedBoard.tips).map(tipKey);
+  if (actual.length !== expected.length || actual.some((entry, index) => entry !== expected[index])) {
+    return { ok: false, actual, expected };
+  }
+  return { ok: true, actual, expected };
+}
+
+export function parseReadLines(text) {
+  return text
+    .split('\n')
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const first = line.indexOf('\t');
+      const second = line.indexOf('\t', first + 1);
+      if (first < 0 || second < 0) throw new Error(`a read line without three fields: ${line}`);
+      return { txin: line.slice(0, first), address: line.slice(first + 1, second), content: line.slice(second + 1) };
+    });
+}
+
+export function parseChangeLines(text) {
+  return text
+    .split('\n')
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const fields = line.split('\t');
+      if (fields.length < 5) throw new Error(`a change line without five fields: ${line}`);
+      return { height: Number(fields[0]), transaction: fields[1], kind: fields[2], holder: fields[3], content: fields.slice(4).join('\t') };
+    });
+}
+
+export const kindOfMove = { post: 'post', edit: 'edit', handOver: 'hand-over', burn: 'burn' };
+
+export function mutations(tips) {
+  const out = [];
+  if (tips.length >= 1) {
+    out.push(['content changed', tips.map((tip, index) => (index === 0 ? { ...tip, content: tip.content + ' ' } : tip))]);
+    out.push(['holder swapped', tips.map((tip, index) => (index === 0 ? { ...tip, holder: tip.holder + 'x' } : tip))]);
+    out.push(['name changed', tips.map((tip, index) => (index === 0 ? { ...tip, name: tip.name + 'x' } : tip))]);
+    out.push(['tip dropped', tips.slice(1)]);
+    out.push(['tip duplicated', [...tips, { ...tips[0], ref: 1000 }]]);
+  }
+  out.push(['phantom tip', [...tips, { ref: 999, holder: 'nobody', name: 'hash-of-nothing', content: 'none' }]]);
+  return out;
+}
+
+export function selftest(corpus) {
+  const problems = [];
+  let identical = 0;
+  let mutated = 0;
+  let multi = 0;
+  for (const [index, board] of corpus.boards.entries()) {
+    const same = compareBoards(board.tips, board);
+    if (!same.ok) problems.push(`board ${index} differs from itself`);
+    else identical += 1;
+    if (board.tips.length >= 2) multi += 1;
+    for (const [label, tips] of mutations(board.tips)) {
+      if (compareBoards(tips, board).ok) problems.push(`board ${index}: the mutant "${label}" was not detected`);
+      else mutated += 1;
+    }
+  }
+  if (identical < 10) problems.push(`only ${identical} boards compared: the corpus is too small to trust`);
+  if (multi < 1) problems.push('no board with several tips: counting cannot be exercised');
+  if (mutated < identical) problems.push('fewer mutants than boards');
+  return { problems, identical, mutated, multi };
+}
