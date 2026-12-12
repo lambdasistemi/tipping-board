@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync, cpSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync, cpSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -102,9 +102,12 @@ export function checkBoundaries(C = Core) {
     () => stepBoard(P, E, { ...B, tips: [{ ref: 0 }], next: 1 }, nothing),
     () => stepBoard(P, E, B, { kind: 'remove', ref: 0 }),
     () => stepBoard(P, E, B, { kind: 'burn', ref: 0 }),
+    () => stepBoard(P, E, B, { kind: 'unknown', ref: 0, donation: 0 }),
+    () => stepBoard(P, { authorizes: ['h'] }, { tips: [{ ref: 0, holder: 'h', name: 'n', content: 'c' }], next: 1 }, { kind: 'unknown', ref: 0, donation: 0 }),
     () => stepBoard(P, E, B, { kind: 'post', outs: [{ holder: 'h', name: 'n', content: 'c', extra: 1 }], donation: 2 }),
   ];
   bad.forEach((f, i) => assert.throws(f, /invalid-input/, `boundary ${i}`));
+  assert.equal(C.boardStep, undefined, 'the unvalidated transition is not exported');
   const out = { holder: 'h', name: 'n', content: 'c' };
   const at = next => ({ tips: [], next });
   const numeric = [
@@ -125,6 +128,35 @@ export function checkBoundaries(C = Core) {
   assert.deepEqual(stepBoard(P, E, B, nothing), { error: REFUSALS.nothingToPost });
   assert.deepEqual(stepBoard(P, E, B, { kind: 'burn', ref: 0, donation: 0 }), { error: REFUSALS.noSuchTip });
   return bad.length + numeric.length + 4;
+}
+
+export function checkDomainCells() {
+  const MAX = Number.MAX_SAFE_INTEGER;
+  const tip = { holder: 'h', name: 'n', content: 'c' };
+  let cells = 0;
+  for (const fee of [0, 1, MAX]) {
+    const params = { fee };
+    const base = Core.stepBoard(params, Core.emptyEvidence(), Core.emptyBoard(), { kind: 'post', outs: [tip], donation: MAX }).ok;
+    if (base === undefined) continue;
+    const by = { authorizes: ['h'] };
+    const moves = [
+      [Core.emptyBoard(), Core.emptyEvidence(), { kind: 'post', outs: [tip, tip], donation: MAX }],
+      [base, by, { kind: 'burn', ref: 0, donation: MAX }],
+      [base, by, { kind: 'burn', ref: 0, donation: 0 }],
+      [base, by, { kind: 'edit', ref: 0, content: '' }],
+      [base, by, { kind: 'handOver', ref: 0, holder: '' }],
+      [base, Core.emptyEvidence(), { kind: 'burn', ref: 0, donation: MAX }],
+      [base, by, { kind: 'burn', ref: 9, donation: MAX }],
+    ];
+    for (const [board, evidence, move] of moves) {
+      const result = Core.stepBoard(params, evidence, board, move);
+      const props = stepProperties({ params, evidence, board, move, result });
+      for (const [name, r] of Object.entries(props)) assert(r.holds, `domain cell (fee ${fee}, ${move.kind}): ${name} ${r.error ?? 'does not hold'}`);
+      cells += 1;
+    }
+  }
+  assert(cells >= 15, 'domain cells were run');
+  return cells;
 }
 
 const fire = (w, el, type) => el.dispatchEvent(new w.Event(type));
@@ -230,6 +262,20 @@ export function checkPage(html, exhaustive = true) {
   assert(OB.node(OB.app.cursor).record.result.ok, 'the new holder burns');
   assert.equal(OB.cur().board.tips.length, 0, 'the tip is gone');
   assert(/returns nothing/.test($('money').textContent), 'the burn says nothing is returned');
+  /* an authorized burn with the largest donation renders and lights the guarantees */
+  $('btn-reset').click();
+  $('act-kind').value = 'post'; fire(w, $('act-kind'), 'change');
+  $('act-load').value = '0'; fire(w, $('act-load'), 'change');
+  $('act-submit').click();
+  $('act-kind').value = 'burn'; fire(w, $('act-kind'), 'change');
+  $('act-donation').value = '9007199254740991'; fire(w, $('act-donation'), 'input');
+  assert(/would be accepted/.test($('act-verdict').textContent), 'the burn with the largest donation is accepted');
+  $('act-submit').click();
+  assert(OB.node(OB.app.cursor).record.result.ok, 'the burn is accepted');
+  assert.equal(OB.cur().board.tips.length, 0, 'the burned tip is gone');
+  assert.equal(w.__errors.length, 0, 'the page did not throw: ' + w.__errors.map(e => e.stack).join('\n'));
+  assert(d.querySelectorAll('#ledger .thm.lit').length > 0, 'the guarantees of the burn are lit');
+  assert(!d.querySelector('#ledger .broken'), 'no guarantee is broken by the burn');
   /* the missing-tip choice names a tip that is not there, after ten posts */
   $('btn-reset').click();
   $('act-kind').value = 'post'; fire(w, $('act-kind'), 'change');
@@ -328,6 +374,25 @@ async function selftest(page) {
   const picker = "picker.addEventListener('change', () => {";
   assert(page.includes(picker), 'picker mutation target');
   assert.throws(() => checkPage(page.replace(picker, "picker.addEventListener('change', () => { return;"), true), /story|picker|ring|census/i, 'dead story picker');
+  const forgedBurn = { params: { fee: 1 }, evidence: { authorizes: ['h'] }, board: { tips: [{ ref: 0, holder: 'h', name: 'n', content: 'c' }], next: 1 }, move: { kind: 'burn', ref: 0, donation: 0 } };
+  forgedBurn.result = Core.stepBoard(forgedBurn.params, forgedBurn.evidence, forgedBurn.board, forgedBurn.move);
+  const guarded = STEP_ROWS.find(r => r.name === 'every_accepted_step_is_a_guarded_case');
+  assert(guarded.ant(forgedBurn) && guarded.concl(forgedBurn), 'the guarded-case row holds on the real burn');
+  const keptTip = { ...forgedBurn, result: { ok: forgedBurn.board } };
+  assert(guarded.ant(keptTip) && !guarded.concl(keptTip), 'the guarded-case row rejects an accepted burn that leaves the tip live');
+  const domainSource = readFileSync(join(HERE, 'tip-board-properties.mjs'), 'utf8');
+  const outside = '[0, 1, 12345678, MAX, c.move.donation]';
+  assert(domainSource.includes(outside), 'domain mutation target');
+  const domainDir = join(temp, 'domain');
+  mkdirSync(domainDir);
+  cpSync(join(HERE, 'tip-board-core.mjs'), join(domainDir, 'tip-board-core.mjs'));
+  writeFileSync(join(domainDir, 'tip-board-properties.mjs'), domainSource.replace(outside, '[0, c.move.donation + 1]'));
+  const wide = await import(pathToFileURL(join(domainDir, 'tip-board-properties.mjs')).href);
+  const maxBurn = { ...forgedBurn, move: { kind: 'burn', ref: 0, donation: Number.MAX_SAFE_INTEGER } };
+  maxBurn.result = Core.stepBoard(maxBurn.params, maxBurn.evidence, maxBurn.board, maxBurn.move);
+  const seen = wide.stepProperties(maxBurn).burn_does_not_read_the_donation;
+  assert(seen.holds === false && /invalid-input/.test(seen.error ?? ''), 'a property that leaves the domain is reported, not thrown');
+  assert(Props.stepProperties(maxBurn).burn_does_not_read_the_donation.holds === true, 'the real property stays inside the domain');
   const copy = join(temp, 'properties');
   cpSync(HERE, copy, { recursive: true, filter: src => /tip-board|page-template/.test(src) && !/\.html$|\.json$/.test(src) || src === HERE });
   const path = join(copy, 'tip-board-properties.mjs'), text = readFileSync(path, 'utf8');
@@ -359,6 +424,7 @@ try {
   const coverage = storyCoverage(stories, corpus);
   assert.deepEqual(coverage.missing, [], 'rows no story exhibits: ' + coverage.missing.join(', '));
   const boundaries = checkBoundaries();
+  const domainCells = checkDomainCells();
   const all = resolvedCells(corpus);
   let rowRuns = 0;
   for (const row of STEP_ROWS) {
@@ -375,5 +441,5 @@ try {
   const page = read('tip-board.html');
   console.log(JSON.stringify(checkPage(page)));
   if (process.argv.includes('--selftest')) await selftest(page);
-  console.log(JSON.stringify({ ok: true, stories: stories.length, rows: THEOREM_NAMES.length, stepRows: STEP_ROWS.length, staticRows: STATIC_ROWS.length, cells: all.length, boundaries, exhibited: coverage.exhibited }));
+  console.log(JSON.stringify({ ok: true, stories: stories.length, rows: THEOREM_NAMES.length, stepRows: STEP_ROWS.length, staticRows: STATIC_ROWS.length, cells: all.length, boundaries, domainCells, exhibited: coverage.exhibited }));
 } catch (error) { console.error(error.stack); process.exitCode = 1; }

@@ -1,6 +1,6 @@
 # The tip board: what the Lean left open
 
-One seat wrote the Lean model, the statements and the simulator. The measurement this record
+One author wrote the Lean model, the statements and the simulator. The measurement this record
 normally makes, what a simulator built from the Lean alone has to guess, is therefore void here:
 nothing below shows what the Lean carries to a reader who never saw the design. What the record
 still holds is every decision the Lean did not make for the simulator, every place where a sentence
@@ -25,7 +25,7 @@ of the specification and a definition could part, and every value the model leav
 - **A hand-over keeps the content and an edit keeps the holder.**
 - **A burn observes a donation it never reads**, so that "a burn needs no donation" is a statement about the step.
 - **Tips are modelled as posted**: one unit of the tip asset in one output with its content, which is what counts as one tip: one per output that carries an inline datum. Outputs that bundle several units or hold one without a datum are outside the model, because the policy runs only when tip assets are minted or burned.
-- **The fee is per tip asset and a donation above it is accepted.** Whether it is per tip asset or per transaction, and at least or exactly, is an open question; the model applies per tip asset, at least.
+- **The fee is due per tip asset minted, at least that amount.** Overpaying is allowed and a burn needs no fee.
 
 ## Decisions the Lean did not make, and what was done
 

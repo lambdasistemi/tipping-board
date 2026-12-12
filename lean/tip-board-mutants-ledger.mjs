@@ -15,7 +15,7 @@ if (checking) {
   for (const [id, , , , owner] of MUTANTS) {
     const row = text.split('\n').find(l => l.startsWith('| ' + id + ' |'));
     if (!row) { problems.push(id + ': no row'); continue; }
-    if (!row.includes('`' + owner + '`')) problems.push(id + ': owner differs');
+    if (!row.includes('`' + owner + '`')) problems.push(id + ': expected theorem differs');
     if (!/\| killed \|$/.test(row)) problems.push(id + ': not killed');
   }
   const rowCount = text.split('\n').filter(l => /^\| TB-/.test(l)).length;
@@ -70,7 +70,7 @@ qualified by its file; the unedited tree is the control.
 
 - A mutant is **killed** when at least one declaration fails to build, named by file and declaration.
   An edit that does not apply once, or a model that does not build, is not counted.
-- The column "owner" is the theorem the mutant is expected to redden; "guarantee that fails" is what
+- The column "expected theorem" is the theorem the mutant is expected to redden; "guarantee that fails" is what
   the run observed in \`TipBoard/Goals.lean\`; "other declaration" is a failing declaration of another
   module.
 - ${status}
@@ -82,7 +82,7 @@ qualified by its file; the unedited tree is the control.
   simulator are outside it (the simulator has its own controls in
   \`simulator/tip-board-*-gate.mjs --selftest\`). Equivalent mutants are possible.
 
-| id | edit | owner | guarantee that fails | other declaration | result |
+| id | edit | expected theorem | guarantee that fails | other declaration | result |
 |---|---|---|---|---|---|
 ${body.join('\n')}
 

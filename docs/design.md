@@ -40,8 +40,7 @@ needs its owner is what makes them the holder's acts.
 | Who controls a tip | Whoever holds the tip asset | A writer key in the datum: it would add a signature to check and a way for a tip to be stuck with a lost key; handing a tip over is harmless because a tip claims nothing about who posted it |
 | Whether the tip board knows what an identifier is | No: the content is opaque | Reading checkpoints or key event logs: the tip board is useful to anything that wants to leave a note about anything, and a KERI OOBI is one use |
 
-## Open questions
+## The fee, exactly
 
-Whether the fee is charged per tip asset or per transaction, and whether a donation above it is
-accepted or must equal it, is still being decided. The model applies the fee per tip asset and
-accepts any donation at or above it.
+The fee is due for each tip asset a post mints, and the donation must be at least that amount:
+overpaying is accepted. A burn needs no fee. Three tips donating two fees are refused as a whole.

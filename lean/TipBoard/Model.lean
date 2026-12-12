@@ -18,9 +18,8 @@ Every refusal has a name (R4). A step names the tips it touches and no others (R
 hand-over control follows the asset: the new holder is the only one who authorizes.
 
 The only parameter is the fee, fixed at deployment (R5): any natural number of lovelace, with no
-condition. The fee is charged for each tip asset a post mints, and a donation above it is
-accepted (the question whether the fee is per asset or per transaction, and at least or exactly,
-is open with the operator; the model applies per asset, at least).
+condition. The fee is charged for each tip asset a post mints, at least that amount: a donation
+above it is accepted, and a burn needs no fee.
 
 What the model does not state: bytes (CBOR datums, asset-name encoding, the hash function and
 signatures: the holder's authorization is a decidable flag in `Evidence`, never restated);

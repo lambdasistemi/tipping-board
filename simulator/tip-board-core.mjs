@@ -27,7 +27,7 @@ export const holderRefusal = (ev, tip) => (authorized(ev, tip.holder) ? null : R
 const addTip = (board, o) => ({ tips: [...board.tips, { ref: board.next, holder: o.holder, name: o.name, content: o.content }], next: board.next + 1 });
 const setTip = (board, ref, patch) => ({ tips: board.tips.map(t => (t.ref === ref ? { ...t, ...patch } : t)), next: board.next });
 
-export function boardStep(params, ev, board, move) {
+function boardStep(params, ev, board, move) {
   if (move.kind === 'post') {
     if (move.outs.length === 0) return { error: REFUSALS.nothingToPost };
     need(BigInt(board.next) + BigInt(move.outs.length) <= BigInt(Number.MAX_SAFE_INTEGER), 'board.counter');
@@ -40,7 +40,8 @@ export function boardStep(params, ev, board, move) {
   if (why !== null) return { error: why };
   if (move.kind === 'edit') return { ok: setTip(board, move.ref, { content: move.content }) };
   if (move.kind === 'handOver') return { ok: setTip(board, move.ref, { holder: move.holder }) };
-  return { ok: { tips: board.tips.filter(x => x.ref !== move.ref), next: board.next } };
+  if (move.kind === 'burn') return { ok: { tips: board.tips.filter(x => x.ref !== move.ref), next: board.next } };
+  need(false, 'move.kind');
 }
 
 /* ---- shapes ---------------------------------------------------------------- */
