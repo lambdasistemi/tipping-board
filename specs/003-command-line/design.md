@@ -33,8 +33,10 @@ offchain/
     Changes.hs               the history of one asset after a height, each transaction classified (pure classifier)
     Transaction.hs           post, edit, hand-over, burn: each a TxBuild program over one session
     Bundle.hs                a built transaction as a Singular bundle (writer's claims, signers, deadline)
-    Command.hs               option parsing, refusals, rendering
+    Options.hs               the command line: parsers, address and output reference reading, rendering (no provider)
+    Command.hs               running a command: the provider session, the bundle written, the submission
   fixture/Main.hs            the fixture executable: a counting bundle and an underpaid post, for the journey only
+  data/plutus.json           a copy of onchain/plutus.json embedded at build time; offchain-check fails when they differ
   journey/scenarios/         the journey's own scenario files, in the simulator's format, played by the Lean driver
   test/                      unit and property tests
 scripts/journey.mjs          the development chain journey (Node, as the repository's other scripts)
@@ -44,7 +46,7 @@ docs/command-line.md         the tool's page
 
 Each module has one responsibility and depends only on modules earlier in the list. `Counting` and the classifier in
 `Changes` are pure so a property test can drive them without a provider. The committed blueprint is embedded at build
-time from `onchain/plutus.json`; the package source for the build is `offchain/` plus that one file.
+time from a copy, `offchain/data/plutus.json`, which `offchain-check` compares byte for byte with `onchain/plutus.json`.
 
 ## Names, content, counting
 
@@ -97,7 +99,7 @@ part, because `singular wallet sign` requires its vault's own enterprise address
 listed a base address would be refused for the rightful holder. The bundle is written with `encodeBundle` after
 `checkBundle` accepts it, so a bundle the tool writes is one `wallet sign` accepts offline.
 
-`tip-board submit` delegates to Singular's submit planner and sender over the same files (`Singular.CLI.Submit`'s
+`tip-board submit BUNDLE --witnesses FILE...` delegates to Singular's submit planner and sender over the same files (`Singular.CLI.Submit`'s
 library entry points), so `singular submit` and `tip-board submit` accept the same witness files. The journey runs
 `singular wallet sign` and `singular submit` on every bundle and runs Singular's bundle inspection
 (`BundleInspection`: balance, fee, integrity hash, collateral, validity) on each bundle the tool wrote; an inspection
