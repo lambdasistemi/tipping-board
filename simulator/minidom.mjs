@@ -237,6 +237,7 @@ class Element extends Node {
   get scrollWidth() { return 640; }
   focus() {} blur() {} scrollIntoView() {}
   click() {
+    if (this.disabled) return;
     this.dispatchEvent(new Event('click'));
     if (this.localName === 'a' && this.hasAttribute('download')) {
       const win = this.ownerDocument.defaultView;
@@ -476,8 +477,22 @@ export function createWindow(html, opts = {}) {
     matchMedia: q => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {} }),
     requestAnimationFrame: cb => { try { cb(0); } catch (e) { win.__errors.push(e); } return 1; },
     cancelAnimationFrame() {},
-    setTimeout: (cb) => { try { cb(); } catch (e) { win.__errors.push(e); } return 1; },
-    clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+    setTimeout: cb => {
+      if (!opts.manualTimers) { try { cb(); } catch (e) { win.__errors.push(e); } return 1; }
+      win.__timers.push(cb);
+      return win.__timers.length;
+    },
+    clearTimeout: id => { if (opts.manualTimers && win.__timers[id - 1]) win.__timers[id - 1] = null; },
+    __timers: [],
+    __fireTimer() {
+      const at = win.__timers.findIndex(cb => typeof cb === 'function');
+      if (at < 0) return false;
+      const cb = win.__timers[at];
+      win.__timers[at] = null;
+      try { cb(); } catch (e) { win.__errors.push(e); }
+      return true;
+    },
+    setInterval: () => 1, clearInterval() {},
     devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800,
     performance: { now: () => 0 },
     getComputedStyle: () => ({ getPropertyValue: () => '' }),

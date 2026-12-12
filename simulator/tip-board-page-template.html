@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Tip Board</title>
-<meta name="description" content="Play the tip board of cardano-keri: fifteen stories as trees, the guarantees of the Lean model checked on every step, transcribed from the Lean.">
+<link rel="icon" href="data:,">
+<meta name="description" content="Play the tip board of cardano-keri: thirteen stories as trees, the guarantees of the Lean model checked on every step, transcribed from the Lean.">
 <style>
   :root {
     --bg: #f2f3ef; --card: #ffffff; --ink: #1d2528; --muted: #5c6a6e; --line: #d8ddd5; --line-2: #eceee8;
@@ -360,6 +361,8 @@
   .board-table tr.changed td { background: var(--lit); color: var(--lit-ink); }
   .board-table .mono { font-size: .78rem; }
   .scroll-x { overflow-x: auto; }
+  a.ghost { text-decoration: none; color: inherit; }
+  #act-submit:disabled { opacity: .5; cursor: not-allowed; }
   #sw-note { margin-top: 4px; }
   .switchbar { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-end; }
   .switchbar label { display: flex; flex-direction: column; gap: 2px; font-size: .84rem; }
@@ -383,6 +386,8 @@
 <header>
   <h1>The tip board <small>anonymous tips about identifiers, posted on Cardano for a fee and held in wallets · every step checked by the Lean model, transcribed</small></h1>
   <div class="hbtns">
+    <a class="ghost" id="docs-link" href="../../" title="the documentation of the tip board">← documentation</a>
+    <a class="ghost" id="stories-link" href="../../stories/" title="the thirteen stories in words">stories</a>
     <button type="button" class="ghost" id="btn-theme" title="light / dark">☾ theme</button>
     <button type="button" class="ghost danger" id="btn-reset" title="an empty board, free play">Reset</button>
   </div>
@@ -449,7 +454,7 @@
         <label data-for="edit handOver burn">authorizing wallet <input type="text" id="act-signkey" aria-label="authorizing wallet"></label>
       </div>
       <div id="act-why"></div>
-      <div class="row" style="margin-top:6px"><button type="button" class="primary" id="act-submit">Submit this move</button></div>
+      <div class="row" style="margin-top:6px"><button type="button" class="primary" id="act-submit">Submit this move</button> <span class="tiny" id="act-submit-note"></span></div>
     </div>
   </section>
 

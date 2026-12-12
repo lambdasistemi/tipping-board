@@ -1,3 +1,5 @@
+docs-link
+stories-link
 btn-theme
 btn-reset
 toast
@@ -36,6 +38,7 @@ act-signer
 act-signkey
 act-why
 act-submit
+act-submit-note
 lamps
 found
 ledger

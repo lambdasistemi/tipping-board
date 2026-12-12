@@ -224,7 +224,7 @@ function renderWhere() {
   const table = h('table', { class: 'board-table', id: 'board-table' },
     h('tr', {}, ...['id', 'holder wallet', 'asset name', 'content'].map(t => h('th', {}, t))),
     ...tips.map(t => h('tr', { class: equal(before.tips.find(x => x.ref === t.ref), t) ? '' : 'changed', dataset: { ref: t.ref } },
-      h('td', { class: 'mono' }, '#' + t.ref), h('td', { class: 'mono', title: t.holder }, short(t.holder)), h('td', { class: 'mono', title: t.name }, short(t.name)), h('td', { class: 'mono' }, t.content))));
+      h('td', { class: 'mono' }, '#' + t.ref), h('td', { class: 'mono' }, t.holder), h('td', { class: 'mono' }, t.name), h('td', { class: 'mono' }, t.content))));
   put(clear($('where')), h('div', { class: 'tiny' }, tips.length ? `${tips.length} tip${tips.length === 1 ? '' : 's'} on the board` : 'the board is empty'),
     tips.length ? h('div', { class: 'scroll-x' }, table) : null);
   $('where').dataset.tips = String(tips.length);
@@ -290,12 +290,12 @@ function fillFromTip() {
 function renderForm() {
   const refSel = $('act-ref'), load = $('act-load');
   const keepRef = refSel.value;
-  clear(refSel).append(...cur().board.tips.map(t => h('option', { value: String(t.ref) }, `#${t.ref} ${short(t.name)} · ${short(t.holder)}`)), h('option', { value: MISSING }, `#${cur().board.next} (no such tip)`));
+  clear(refSel).append(...cur().board.tips.map(t => h('option', { value: String(t.ref) }, `#${t.ref} ${t.name} · ${t.holder}`)), h('option', { value: MISSING }, `#${cur().board.next} (no such tip)`));
   const optionValues = [...refSel.options].map(o => o.value);
   refSel.value = keepRef && keepRef !== MISSING && optionValues.includes(keepRef) ? keepRef : optionValues[0];
   if (!load.childNodes.length) {
     load.append(h('option', { value: '' }, '(none)'));
-    OBSERVED.forEach((r, i) => load.append(h('option', { value: String(i) }, `${short(r.name)} · ${r.content.slice(0, 60)}`)));
+    OBSERVED.forEach((r, i) => load.append(h('option', { value: String(i) }, `${r.name} · ${r.content}`)));
   }
   showFields();
 }
@@ -320,11 +320,25 @@ function renderWhy() {
   const box = clear($('act-why'));
   showFields();
   let move;
-  try { move = currentMove(); } catch (e) { box.append(h('div', { class: 'cmp no' }, 'The move cannot be read: ' + e.message)); return; }
+  try { move = currentMove(); } catch (e) {
+    const reason = 'The move cannot be read: ' + e.message;
+    box.append(h('div', { class: 'cmp no' }, reason));
+    $('act-submit').disabled = true;
+    $('act-submit-note').textContent = reason;
+    return;
+  }
+  $('act-submit').disabled = false;
+  $('act-submit-note').textContent = '';
   const extra = evidenceFor(cur(), move, $('act-signer').value);
   const { record } = attempt(cur(), move, extra);
   box.append(h('div', { class: 'cmp ' + (record.result.ok ? 'ok' : 'no'), id: 'act-verdict' }, record.result.ok ? 'This move would be accepted.' : 'This move would be refused: ' + record.result.error + '. ' + (REASONS[record.result.error] ?? '')));
   if (move.kind === 'post') box.append(h('div', { class: 'tiny' }, `fee due: ${feeDue(app.params, move.outs.length).toString()} lovelace for ${move.outs.length} tip asset${move.outs.length === 1 ? '' : 's'}; donated: ${move.donation}`));
+}
+const formControls = () => [...document.querySelectorAll('#act-form input, #act-form select')].filter(c => c.id !== 'act-ref');
+const FORM_INITIAL = new Map();
+function resetForm() {
+  for (const c of formControls()) c.value = FORM_INITIAL.get(c.id);
+  defaultsFor();
 }
 function defaultsFor() {
   const o = OBSERVED[0];
@@ -335,7 +349,7 @@ function defaultsFor() {
 }
 function submitPending() {
   let move;
-  try { move = currentMove(); } catch (e) { put(clear($('act-why')), h('div', { class: 'cmp no', id: 'act-verdict' }, 'The move cannot be read: ' + e.message)); return; }
+  try { move = currentMove(); } catch (e) { renderWhy(); return; }
   const extra = evidenceFor(cur(), move, $('act-signer').value);
   pushMove(move, extra, `typed move: ${moveLabel(move)}`, null);
 }
@@ -379,10 +393,10 @@ function render() {
 /* ---- play ----------------------------------------------------------------- */
 function stopPlay() { app.playing = false; if (app.timer) { clearTimeout(app.timer); app.timer = null; } }
 function stepForward() {
-  const here = node(app.cursor);
-  if (!here.children.length) { stopPlay(); renderPlaybar(); return false; }
-  goTo(here.last ?? here.children[0]);
-  if (!node(app.cursor).children.length || app.cursor === app.punch) stopPlay();
+  const next = node(app.cursor).last ?? node(app.cursor).children[0];
+  if (next === undefined) { stopPlay(); renderPlaybar(); return false; }
+  if (!node(next).children.length) stopPlay();
+  goTo(next);
   return true;
 }
 function togglePlay() {
@@ -438,7 +452,7 @@ function wire() {
   const picker = $('story-picker');
   picker.append(h('option', { value: 'free' }, 'Free play: an empty board'));
   for (const sc of SCENARIOS) picker.append(h('option', { value: String(sc.id) }, `${sc.id}. ${sc.title}`));
-  picker.addEventListener('change', () => { if (picker.value === 'free') { stopPlay(); startFresh(); defaultsFor(); render(); } else playStory(picker.value); });
+  picker.addEventListener('change', () => { if (picker.value === 'free') { stopPlay(); startFresh(); resetForm(); render(); } else playStory(picker.value); });
   $('hist-first').addEventListener('click', () => { stopPlay(); goTo(0); });
   $('hist-prev').addEventListener('click', () => { stopPlay(); const p = node(app.cursor).parent; if (p !== null) goTo(p); });
   $('hist-next').addEventListener('click', () => { stopPlay(); stepForward(); });
@@ -446,7 +460,7 @@ function wire() {
   $('btn-play').addEventListener('click', togglePlay);
   $('scrub').addEventListener('input', () => { stopPlay(); const path = pathFromRoot(app.cursor); const t = path[Number($('scrub').value)]; if (t !== undefined) goTo(t); });
   $('btn-theme').addEventListener('click', toggleTheme);
-  $('btn-reset').addEventListener('click', () => { stopPlay(); picker.value = 'free'; startFresh(); defaultsFor(); render(); });
+  $('btn-reset').addEventListener('click', () => { stopPlay(); picker.value = 'free'; startFresh(); resetForm(); render(); });
   $('sw-fee').addEventListener('change', () => {
     let v;
     try { v = natural($('sw-fee').value, 'The fee'); }
@@ -461,6 +475,7 @@ function wire() {
   $('act-submit').addEventListener('click', submitPending);
   const params = new URLSearchParams(window.location.search);
   const want = params.get('story');
+  for (const c of formControls()) FORM_INITIAL.set(c.id, c.value);
   defaultsFor();
   playStory(SCENARIOS.some(sc => String(sc.id) === want) ? want : 1);
   if (params.get('selftest') === '1') runSelftest();

@@ -43,6 +43,22 @@
    }
   },
   {
+   "note": "The old holder tries to edit the tip it handed over: refused.",
+   "move": {
+    "kind": "edit",
+    "ref": 0,
+    "content": "x"
+   },
+   "evidence": {
+    "authorizes": [
+     "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
+    ]
+   },
+   "expect": {
+    "refused": "the holder did not authorize"
+   }
+  },
+  {
    "note": "The new holder edits the tip.",
    "move": {
     "kind": "edit",
@@ -59,31 +75,7 @@
    }
   }
  ],
- "forks": [
-  {
-   "id": "old",
-   "title": "the old holder tries",
-   "at": 2,
-   "steps": [
-    {
-     "note": "The old holder tries to edit the tip it handed over: refused.",
-     "move": {
-      "kind": "edit",
-      "ref": 0,
-      "content": "x"
-     },
-     "evidence": {
-      "authorizes": [
-       "c04b24390f39b6ca846a7745d8997e848640abb1105d86340c698469"
-      ]
-     },
-     "expect": {
-      "refused": "the holder did not authorize"
-     }
-    }
-   ]
-  }
- ],
+ "forks": [],
  "clauses": [
   {
    "id": "a-hand-over-moves-control.hand_over_to_any_wallet_moves_the_tip",

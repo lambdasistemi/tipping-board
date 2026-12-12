@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, writeFileSync, mkdtempSync, cpSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync, cpSync, mkdirSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -302,6 +302,175 @@ export function checkPage(html, exhaustive = true) {
   return { stories: stories.length, controls: 'picker/tree/playbar/fee/form/theme' };
 }
 
+const DEFAULT_FEE = 1000000;
+const published = new URL('https://docs.example/simulator/tip-board/index.html');
+export function docsTarget(href, docsDir = join(ROOT, 'docs')) {
+  const path = decodeURIComponent(new URL(href, published).pathname).replace(/^\/+|\/+$/g, '');
+  const candidates = path === '' ? ['index.md'] : [path + '.md', join(path, 'index.md'), path];
+  return candidates.map(c => join(docsDir, c)).find(c => existsSync(c) && statSync(c).isFile()) ?? null;
+}
+
+export function checkDocsClaims(simulatorText, storiesText, stories) {
+  const problems = [];
+  for (const need of [/was not asked/i, /typed/i, /fee/i]) if (!need.test(simulatorText)) problems.push('docs/simulator.md does not say when the Lean is not asked: missing ' + need);
+  const rows = storiesText.split('\n').filter(l => /^\| /.test(l)).slice(1);
+  if (rows.length !== stories.length) problems.push('docs/stories.md table has ' + rows.length + ' rows for ' + stories.length + ' stories');
+  stories.forEach((sc, i) => {
+    if (sc.switches.fee === DEFAULT_FEE) return;
+    const want = sc.switches.fee === 0 ? /fee of nothing|fee is nothing|free/i : new RegExp(String(sc.switches.fee));
+    if (!want.test(rows[i] ?? '')) problems.push('docs/stories.md row ' + sc.id + ' does not say the story sets the fee to ' + sc.switches.fee);
+  });
+  return problems;
+}
+
+export function checkControls(html) {
+  const w = createWindow(html, { manualTimers: true }), d = w.document, $ = id => d.getElementById(id), OB = w.OB;
+  const failed = () => w.__errors.map(e => e.stack).join('\n');
+  assert.equal(w.__errors.length, 0, failed());
+  const pick = id => { $('story-picker').value = String(id); fire(w, $('story-picker'), 'change'); };
+  const counts = { played: 0, reset: 0, unreadable: 0, labels: 0, rows: 0, links: 0 };
+  const failures = [];
+  const section = (name, body) => { try { body(); } catch (e) { failures.push(name + ': ' + (e.message ?? e).split('\n')[0]); } };
+  const settle = () => { let guard = 0; while (w.__fireTimer()) assert(++guard < 1000, 'the play never ends'); };
+  section('play', () => {
+  const stuck = [];
+  for (const sc of OB.SCENARIOS) {
+    pick(sc.id);
+    for (const node of OB.app.nodes.slice()) {
+      fire(w, d.querySelector('#tree .node[data-node="' + node.id + '"]'), 'click');
+      assert.equal(OB.app.cursor, node.id, 'story ' + sc.id + ': tree click');
+      const path = OB.pathFromRoot(node.id), end = path.at(-1), length = path.length - 1;
+      $('btn-play').click();
+      settle();
+      const where = 'story ' + sc.id + ' from step ' + node.id;
+      if (OB.app.cursor !== end) stuck.push(where + ': the play stops at step ' + OB.app.cursor + ' instead of the last step ' + end);
+      else if (OB.app.playing) stuck.push(where + ': the play is over but still playing');
+      else if ($('btn-play').textContent !== '▶') stuck.push(where + ': the control still shows pause at the end of the play');
+      counts.played += 1;
+    }
+  }
+  assert.deepEqual(stuck, [], stuck.length + ' plays do not end at the last step with the play control showing play: ' + stuck.slice(0, 3).join(' | '));
+  pick(12);
+  $('hist-first').click();
+  $('btn-play').click();
+  assert.equal($('btn-play').textContent, '❚❚', 'a play under way shows pause');
+  assert(w.__timers.some(cb => typeof cb === 'function'), 'a play under way has a next step scheduled');
+  $('btn-play').click();
+  assert.equal($('btn-play').textContent, '▶', 'a paused play shows play');
+  assert(!w.__timers.some(cb => typeof cb === 'function'), 'a paused play has no step scheduled');
+  });
+  section('hand-over', () => {
+  let handovers = 0;
+  for (const sc of OB.SCENARIOS) {
+    pick(sc.id);
+    $('hist-first').click();
+    const nodes = OB.pathFromRoot(0).map(OB.node);
+    nodes.forEach((n, i) => {
+      if (!n.record || n.record.move.kind !== 'handOver' || !n.record.result.ok) return;
+      handovers += 1;
+      const before = n.record.board.tips.find(t => t.ref === n.record.move.ref).holder;
+      const refused = nodes.slice(i + 1).some(m => m.record && m.record.move.ref === n.record.move.ref && m.record.evidence.authorizes.includes(before) && m.record.result.error === REFUSALS.holderDidNotAuthorize);
+      assert(refused, 'story ' + sc.id + ': the old holder is never shown refused after the hand-over');
+    });
+  }
+  assert(handovers > 0, 'a story hands a tip over');
+  });
+  section('lean-asked', () => {
+  pick(1);
+  fire(w, d.querySelector('#tree .node[data-node="1"]'), 'click');
+  assert(/agrees/.test($('narration').textContent), 'a story step at the story fee shows the Lean agreeing');
+  $('sw-fee').value = '1000001'; fire(w, $('sw-fee'), 'change');
+  assert(/The Lean was not asked/.test($('narration').textContent), 'a changed fee: the Lean was not asked');
+  $('btn-reset').click();
+  $('act-submit').click();
+  assert(/The Lean was not asked/.test($('narration').textContent), 'a typed move: the Lean was not asked');
+  });
+  section('reset', () => {
+  const controls = () => [...d.querySelectorAll('#act-form input, #act-form select')];
+  const fresh = createWindow(html).document;
+  const initial = new Map([...fresh.querySelectorAll('#act-form input, #act-form select')].map(c => [c.id, c.value]));
+  assert(initial.size >= 11, 'the move form has its controls: ' + initial.size);
+  const other = c => {
+    if (c.localName === 'select') { const v = [...c.options].map(o => o.value).find(x => x !== initial.get(c.id)); return v; }
+    return c.type === 'number' ? '7' : 'typed by the player';
+  };
+  for (const kind of ['reset', 'free-play']) {
+    pick(1);
+    $('btn-reset').click();
+    $('act-load').value = '3'; fire(w, $('act-load'), 'change');
+    for (const c of controls().filter(c => c.id !== 'act-kind')) { const v = other(c); if (v !== undefined) { c.value = v; fire(w, c, c.localName === 'select' ? 'change' : 'input'); } }
+    $('act-kind').value = 'edit'; fire(w, $('act-kind'), 'change');
+    const moved = controls().filter(c => c.value !== initial.get(c.id)).map(c => c.id);
+    assert(moved.length >= 10, 'the form was changed away from its start: ' + moved.join(','));
+    if (kind === 'reset') $('btn-reset').click(); else { $('story-picker').value = 'free'; fire(w, $('story-picker'), 'change'); }
+    const kept = controls().filter(c => c.value !== initial.get(c.id)).map(c => c.id);
+    assert.deepEqual(kept, [], kind + ': controls keep what the player left: ' + kept.join(', '));
+    counts.reset += moved.length;
+  }
+  });
+  section('unreadable', () => {
+  const unreadable = [['post', 'act-copies', '-1'], ['post', 'act-copies', '1.5'], ['post', 'act-copies', ''], ['post', 'act-copies', '99999999999999999999'], ['post', 'act-copies', '1001'],
+    ['post', 'act-donation', '-1'], ['post', 'act-donation', '1.5'], ['post', 'act-donation', ''], ['post', 'act-donation', '9007199254740993'], ['burn', 'act-donation', '-1'], ['burn', 'act-donation', '1.5']];
+  for (const [kind, id, value] of unreadable) {
+    $('btn-reset').click();
+    $('act-kind').value = kind; fire(w, $('act-kind'), 'change');
+    $(id).value = value; fire(w, $(id), 'input');
+    const label = kind + ' ' + id + ' = ' + JSON.stringify(value);
+    assert(/cannot be read/.test($('act-why').textContent), label + ': the preview does not read the move');
+    const before = OB.app.nodes.length;
+    assert($('act-submit').disabled || /cannot be read/.test($('act-submit').parentNode.textContent), label + ': a move that cannot be read can be submitted without a word at the button');
+    $('act-submit').click();
+    assert.equal(OB.app.nodes.length, before, label + ': an unreadable move was submitted');
+    $(id).value = id === 'act-copies' ? '1' : '1000000'; fire(w, $(id), 'input');
+    assert(!$('act-submit').disabled, label + ': the button stays disabled after the move is readable');
+    assert(!/cannot be read/.test($('act-submit').parentNode.textContent), label + ': the reason stays after the move is readable');
+    counts.unreadable += 1;
+  }
+  });
+  section('tips-told-apart', () => {
+  const labels = [...$('act-load').options].map(o => o.textContent);
+  assert(labels.length > 3, 'the example loader has examples');
+  assert.equal(new Set(labels).size, labels.length, 'two examples read the same: ' + labels.filter((l, i) => labels.indexOf(l) !== i).join(' | '));
+  assert(labels.every(l => !l.includes('…')), 'an example label is cut short');
+  counts.labels = labels.length;
+  for (const sc of OB.SCENARIOS) {
+    pick(sc.id);
+    for (const node of OB.app.nodes) {
+      fire(w, d.querySelector('#tree .node[data-node="' + node.id + '"]'), 'click');
+      const rows = [...d.querySelectorAll('#board-table tr')].filter(r => r.dataset.ref !== undefined);
+      assert.equal(rows.length, node.session.board.tips.length, 'story ' + sc.id + '/' + node.id + ': tip rows');
+      for (const tip of node.session.board.tips) {
+        const row = rows.find(r => r.dataset.ref === String(tip.ref)), cells = row.querySelectorAll('td');
+        assert.equal(cells[1].textContent, tip.holder, 'story ' + sc.id + '/' + node.id + ': the holder wallet of #' + tip.ref + ' is shown whole');
+        assert.equal(cells[2].textContent, tip.name, 'story ' + sc.id + '/' + node.id + ': the asset name of #' + tip.ref + ' is shown whole');
+        const option = [...$('act-ref').options].find(o => o.value === String(tip.ref));
+        assert(option.textContent.includes(tip.name) && option.textContent.includes(tip.holder), 'story ' + sc.id + '/' + node.id + ': the tip choice of #' + tip.ref + ' is cut short');
+        counts.rows += 1;
+      }
+    }
+  }
+  assert(counts.rows > 0, 'tip rows were checked');
+  });
+  section('links', () => {
+  const links = [...d.querySelectorAll('link')];
+  assert(links.some(l => /(^| )icon( |$)/.test(l.getAttribute('rel') ?? '')), 'the page declares its icon, so no browser asks the server for one');
+  for (const l of links) assert(/^data:/.test(l.getAttribute('href') ?? ''), 'a link to a file the page does not carry: ' + l.getAttribute('href'));
+  const anchors = [...d.querySelectorAll('a')];
+  assert(anchors.length > 0, 'the page has no link back to the documentation');
+  let home = false;
+  for (const a of anchors) {
+    const target = docsTarget(a.getAttribute('href'));
+    assert(target, 'a link leads nowhere in the documentation: ' + a.getAttribute('href'));
+    if (target === join(ROOT, 'docs', 'index.md')) home = true;
+    counts.links += 1;
+  }
+  assert(home, 'no link leads to the documentation home');
+  });
+  section('errors', () => assert.equal(w.__errors.length, 0, failed()));
+  assert.deepEqual(failures, [], failures.join('\n'));
+  return counts;
+}
+
 async function selftest(page) {
   const corpus = JSON.parse(read('tip-board-corpus.json'));
   const cells = resolvedCells(corpus);
@@ -374,6 +543,30 @@ async function selftest(page) {
   const picker = "picker.addEventListener('change', () => {";
   assert(page.includes(picker), 'picker mutation target');
   assert.throws(() => checkPage(page.replace(picker, "picker.addEventListener('change', () => { return;"), true), /story|picker|ring|census/i, 'dead story picker');
+  const caught = (what, from, to, pattern) => {
+    assert(page.includes(from), 'control target: ' + what);
+    assert.throws(() => checkControls(page.replace(from, () => to)), pattern, what);
+  };
+  assert.doesNotThrow(() => checkControls(page), 'the controls hold on the real page');
+  caught('a play that stops at the punchline', "if (!node(next).children.length) stopPlay();", "if (!node(next).children.length || next === app.punch) stopPlay();", /play:.*instead of the last step/);
+  caught('a play control that keeps showing pause', "if (!node(next).children.length) stopPlay();\n  goTo(next);", "goTo(next);\n  if (!node(next).children.length) stopPlay();", /play:.*still shows pause/);
+  caught('a Reset that leaves the form', "for (const c of formControls()) c.value = FORM_INITIAL.get(c.id);", "", /reset:.*keep what the player left/);
+  caught('a Submit that stays enabled with no word', "    $('act-submit').disabled = true;\n    $('act-submit-note').textContent = reason;\n", "", /unreadable:.*without a word/);
+  caught('example labels cut short', "`${r.name} · ${r.content}`", "`${short(r.name)} · ${r.content.slice(0, 60)}`", /tips-told-apart:.*(read the same|cut short)/);
+  caught('a table that cuts the holder and the asset name', "h('td', { class: 'mono' }, t.holder), h('td', { class: 'mono' }, t.name)", "h('td', { class: 'mono', title: t.holder }, short(t.holder)), h('td', { class: 'mono', title: t.name }, short(t.name))", /tips-told-apart:.*shown whole/);
+  caught('a page that asks for a favicon', '<link rel="icon" href="data:,">', '', /links:.*icon/);
+  caught('a link that leads nowhere in the documentation', 'id="docs-link" href="../../"', 'id="docs-link" href="../../nowhere/"', /links:.*leads nowhere/);
+  const scenarioLine = /const SCENARIOS = (\[.*\]);\nconst BOARD_LEAN_CORPUS/;
+  assert(scenarioLine.test(page), 'scenario mutation target');
+  const nine = JSON.parse(page.match(scenarioLine)[1]);
+  const story = nine.find(x => x.slug === 'a-hand-over-moves-control');
+  story.steps = story.steps.filter(x => x.expect.refused === undefined);
+  assert.throws(() => checkControls(page.replace(scenarioLine, () => 'const SCENARIOS = ' + JSON.stringify(nine) + ';\nconst BOARD_LEAN_CORPUS')), /hand-over:.*never shown refused/, 'a hand-over story that never shows the old holder refused');
+  const simulatorDoc = readRoot('docs/simulator.md'), storiesDoc = readRoot('docs/stories.md');
+  assert.deepEqual(checkDocsClaims(simulatorDoc, storiesDoc, stories), [], 'the docs state what the page does');
+  assert(checkDocsClaims(simulatorDoc.replace(/was not asked/g, 'was asked'), storiesDoc, stories).length > 0, 'a doc that does not say when the Lean is not asked is seen');
+  assert(checkDocsClaims(simulatorDoc, storiesDoc.replace(/fee (of|is) nothing/g, 'fee'), stories).length > 0, 'a story table that hides a story fee is seen');
+  assert(checkDocsClaims(simulatorDoc, storiesDoc.replace(/\n\| A KERI witness[^\n]*/, ''), stories).length > 0, 'a story table missing a story is seen');
   const forgedBurn = { params: { fee: 1 }, evidence: { authorizes: ['h'] }, board: { tips: [{ ref: 0, holder: 'h', name: 'n', content: 'c' }], next: 1 }, move: { kind: 'burn', ref: 0, donation: 0 } };
   forgedBurn.result = Core.stepBoard(forgedBurn.params, forgedBurn.evidence, forgedBurn.board, forgedBurn.move);
   const guarded = STEP_ROWS.find(r => r.name === 'every_accepted_step_is_a_guarded_case');
@@ -440,6 +633,9 @@ try {
   console.log(execFileSync(process.execPath, [join(HERE, 'tip-board-build.mjs'), '--check'], { encoding: 'utf8' }).trim());
   const page = read('tip-board.html');
   console.log(JSON.stringify(checkPage(page)));
+  console.log(JSON.stringify(checkControls(page)));
+  const docsProblems = checkDocsClaims(readRoot('docs/simulator.md'), readRoot('docs/stories.md'), stories);
+  assert.deepEqual(docsProblems, [], docsProblems.join('; '));
   if (process.argv.includes('--selftest')) await selftest(page);
   console.log(JSON.stringify({ ok: true, stories: stories.length, rows: THEOREM_NAMES.length, stepRows: STEP_ROWS.length, staticRows: STATIC_ROWS.length, cells: all.length, boundaries, domainCells, exhibited: coverage.exhibited }));
 } catch (error) { console.error(error.stack); process.exitCode = 1; }

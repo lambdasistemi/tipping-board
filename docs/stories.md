@@ -29,11 +29,11 @@ stateDiagram-v2
 | The holder edits its tip | Replace the URL and date | The content changes; the asset and the holder stay |
 | An edit by anyone but the holder | Another wallet tries to edit | Refused: the holder did not authorize |
 | A tip whose content is not an OOBI | Post a malformed date, an unknown scheme, a mismatched asset name, or free text | Accepted: the board judges nothing about content; whoever reads tips ignores such tips |
-| The holder hands its tip over | Send it to another wallet | The new holder edits it; the old holder cannot |
+| The holder hands its tip over | Send it to another wallet, then the old holder tries to edit | The old holder is refused: the holder did not authorize; the new holder edits it |
 | The holder burns its tip | Burn, with no donation | The tip is gone; the holder keeps the output's own value; nothing is refunded |
 | A burn by anyone but the holder | Another wallet tries to burn | Refused: the holder did not authorize |
 | Two tips about one target | Two wallets post under one asset name | Two units of one asset live side by side; editing one leaves the other |
-| A KERI witness is listed | Post a tip about the witness's identifier | An ordinary tip: there is no special kind for a witness |
+| A KERI witness is listed | On a board deployed with a fee of nothing, post a tip about the witness's identifier, donating nothing | Accepted as an ordinary tip: there is no special kind for a witness, and a board whose fee is nothing takes a post without a donation |
 
 ## What every refusal looks like
 
