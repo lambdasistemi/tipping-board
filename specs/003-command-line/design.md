@@ -34,6 +34,8 @@ offchain/
     Transaction.hs           post, edit, hand-over, burn: each a TxBuild program over one session
     Bundle.hs                a built transaction as a Singular bundle (writer's claims, signers, deadline)
     Command.hs               option parsing, refusals, rendering
+  fixture/Main.hs            the fixture executable: a counting bundle and an underpaid post, for the journey only
+  journey/scenarios/         the journey's own scenario files, in the simulator's format, played by the Lean driver
   test/                      unit and property tests
 scripts/journey.mjs          the development chain journey (Node, as the repository's other scripts)
 specs/003-command-line/      this folder
@@ -73,11 +75,10 @@ records it as its deadline.
 | `hand-over` | as `edit` | none | the tip's value to ADDRESS with the old datum; change | the holder's payment key hash |
 | `burn` | as `edit` | `-1` of (policy, name), same redeemer | none for the tip (its other value returns as change); no donation | the holder's payment key hash |
 
-- `post` donates `D` (`donateToTreasury`). A donation below the fee is refused by the tool before building, naming the
-  fee and the donation, unless `--force-donation` is given. With it the script cannot be evaluated, so each redeemer
-  carries a fixed budget (half the protocol's per-transaction maximum), the bundle says so in its claims, and the
-  ledger's refusal at submission is the proof the policy is enforced. Outputs of a post may share an address or a
-  content; each output holds exactly one unit.
+- `post` donates `D` (`donateToTreasury`). A donation below the fee times the number of outputs is refused by the tool
+  before building, with the policy's own words ("the treasury donation is below the fee for the tips posted"); the
+  script evaluation in the build would refuse it too, and the tool has no option to build such a post. Outputs of a post
+  may share an address or a content; each output holds exactly one unit.
 - `edit` and `hand-over` read the tip by `AtTxIn` and need no `--fee`: the tip's asset and quantity come from the
   output. `burn` takes `--fee N`: it applies the committed blueprint to N and refuses by name when that policy id is not
   the tip asset's, because the applied script is the witness a burn needs and an output carries only its hash. A
@@ -139,21 +140,27 @@ development chain only), then plays stories from `simulator/tip-board-corpus.jso
 - Evidence decides who signs: the wallets of `evidences[e].authorizes`. A move whose holder is not among them is
   attempted with the wrong vault and `wallet sign` must refuse (not among the signers); nothing is submitted and the
   board is `boards[b]`.
-- An underpaid post is built with `--force-donation`, signed and submitted; `singular submit` reports the ledger's
-  refusal; the board is `boards[b]`.
+- An underpaid post is refused by the tool itself, and the journey checks the refusal names the policy's words. The
+  ledger's refusal is exercised by the fixture: `tip-board-fixture underpaid` builds a one-output post with a donation
+  below the fee through `Tx.build` with an evaluator callback that returns one fixed budget for every redeemer of the
+  transaction and runs no script locally, so the build cannot stop on the policy's refusal and no CBOR is written by
+  hand. The journey signs it with `singular wallet sign`, submits it with `singular submit`, requires the ledger's
+  refusal, and requires the read to equal `boards[b]`. If `Tx.build` cannot accept such an evaluator, that is a
+  question for the maintainers of the transaction builder, not a hand-built transaction.
 - Stories played, each with its forks where the commands can express the move: 1 and 2 (post), 4 (underpaid), 6 (edit),
   7 (edit by a non-holder), 9 (hand over, the old holder refused, the new holder edits), 10 and 11 (burn, burn by a
   non-holder), 12 (two tips about one target), 13 (fee zero).
-- **Changes:** the journey played for `changes` is story 9's trunk (post, hand over, the old holder's refused edit, the
-  new holder's edit) followed by the new holder's burn of the target's last tip. The burn's expected board is the
-  corpus board with no tips and `next` equal to the number of posts so far, looked up in the corpus's board table by
-  that structure (the table holds it: story 10's burn ends there); the lookup fails the journey when absent. After each
-  submitted step the journey reads that step's block height from the provider's transaction information, an endpoint
-  other than the asset history `changes` reads, then runs `changes --since H` for the height of each step and for the
-  height before the post, and requires exactly the later steps, in order, each of its kind: post, hand-over, edit, burn.
-  The last query, after the burn, requires an empty list.
-- **Counting on chain:** the fixture executable `tip-board-fixture` (built from the same package, not installed with the
-  tool) builds one bundle that moves two tip units into one output with the inline datum the fixture is asked for, and
+- **Changes:** the journey played for `changes` is a scenario file of its own, `journey/scenarios/`, in the simulator's
+  format and outside its scenarios: a post, a hand-over, the old holder's refused edit, the new holder's edit, and the
+  new holder's burn of the target's last tip, each with its evidence. `journey-check` runs the Lean driver on that
+  folder (`lake exe tip-board-driver journey/scenarios`) and reads every expected board of the trace, the board after
+  the last burn included, from the driver's output, as for any story. The refused edit shows what a wrong evidence
+  does: the driver keeps the tip, and so must the read. After each submitted step the journey reads that step's block
+  height from the provider's transaction information, an endpoint other than the asset history `changes` reads, then
+  runs `changes --since H` for the height of each step and for the height before the post, and requires exactly the
+  later steps, in order, each of its kind: post, hand-over, edit, burn. The query after the burn must list nothing.
+- **Counting on chain:** `tip-board-fixture bundled` (the fixture executable, built from the same package and not installed
+  with the tool) builds one bundle that moves two tip units into one output with the inline datum the fixture is asked for, and
   sends one further unit to an output with no datum. It is asked for the holder, asset name and content of a corpus
   post (story 1's); the journey signs and submits it like any bundle and compares the read with the corpus board that
   post produces, `boards[r.ok]`: the bundled output counts as the one tip, the datum-less output contributes nothing.
@@ -167,7 +174,7 @@ development chain only), then plays stories from `simulator/tip-board-corpus.jso
 | Check | Runs | Fails when |
 |---|---|---|
 | `offchain-check` | build with `-Wall -Werror`, fourmolu check, hlint, `unit-tests`, reader mutants | any of them; a mutant (units counted instead of outputs; datum-less outputs counted; the history range taken inclusive; burns dropped from the classifier) survives |
-| `journey-check` | journey selftest, then the chain journey | a read differs from the model board, a refusal does not come from the signer or ledger, a bundle fails Singular's inspection, a `changes` listing differs from the steps played |
+| `journey-check` | journey selftest, the Lean driver on the journey's scenario folder, then the chain journey | a read differs from the model board, a refusal does not come from the signer or ledger, a bundle fails Singular's inspection, a `changes` listing differs from the steps played |
 | Docs build | strict MkDocs | a broken page or link |
 
 Unit tests: hashing vectors; `countTips` property over output shapes; negative fee refused and fee zero accepted; the
@@ -185,13 +192,11 @@ parser has no key or passphrase option. Mutants are applied by `scripts/check-re
 | `edit` and `hand-over` take no `--fee` | require it | the tip output names its own asset |
 | journey in Node | journey in Haskell | the journey drives the shipped binaries as a user does; the corpus is JSON |
 | one provider session per command | several reads | one consistent view per command |
-| tool refuses a below-fee post unless forced | always build | the ledger refusal is reached only by choice, and tested |
+| tool refuses a below-fee post and has no option to build one | build it on request | the ledger refusal is exercised by the fixture, which builds outside the tool |
 | block heights for the `changes` journey from the transaction-information endpoint | from the same history the command reads | the listing is checked against a second source |
 
 ## Limits
 
 The read is unproved (the provider answers by asset without a proof); the journey runs on a development chain only;
 the equality of boards covers the stories played, not every reachable board; a refusal by the tool (a tip that is not
-live, nothing to post, a script-held tip) is not a chain refusal and is shown as the tool's; the burn that ends the
-`changes` journey continues a corpus story by one move whose board is found by structure, not computed by the driver for
-that exact state.
+live, nothing to post, a script-held tip) is not a chain refusal and is shown as the tool's.
