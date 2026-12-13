@@ -11,10 +11,12 @@ it from the board alone.
 
 ## Decisions (2026-12-13)
 
-- Two new preprod wallets for this run, Singular vaults created for it; the second only holds a tip. Only their
-  addresses are published; no key or passphrase enters a repository, a log or a report.
-- The first wallet is funded from the preprod faucet, or, when the faucet cannot be used unattended, by a transfer
-  from an existing preprod wallet whose signing key is used only by its file path.
+- Two new preprod wallets for this run, Singular vaults created for it. Only their addresses are published; no key
+  or passphrase enters a repository, a log or a report.
+- Both wallets are funded from the preprod faucet, or, when the faucet cannot be used unattended, by a transfer from
+  an existing preprod wallet whose signing key is used only by its file path. The second needs only enough to pay for
+  its own actions (an edit, a hand-over or a burn takes its fee and collateral from an ada-only output of the
+  holder).
 - The fee is 1 ADA per tip (1,000,000 lovelace); the policy id for that fee is recorded.
 - The identifier is the GLEIF Root (`EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2`). A tip's content is an OOBI record
   for it (target, URL, date) whose URL serves the identifier's key event log.
@@ -36,7 +38,7 @@ it from the board alone.
 ## The run (after the release)
 
 1. Post two tips about the identifier, one held by the first wallet and one by the second.
-2. Edit one, hand one over, burn one.
+2. Edit one, hand one over (the second wallet signs), burn one.
 3. After each step, `tip-board read` and `tip-board changes` are recorded.
 4. Every transaction id with its fee, execution units and donation is recorded in the run report.
 5. The hunter is run against preprod with only the identifier, and its output is recorded.
