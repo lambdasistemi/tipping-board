@@ -116,3 +116,27 @@ the counting over every output shape, what an edit accepts, the refusals, the ra
 classification of each change from the transaction itself, the row format, the bundle and the absence of any key
 option, and mutants of each of these fail a test. `nix run .#offchain-check` runs the unit tests and the mutants, and
 `nix run .#journey-check` the journey; each is a job of the repository's continuous integration.
+
+## Find an OOBI for an identifier: the hunter
+
+You have an identifier and nothing else, and you want a URL that serves its key event log. `scripts/hunter.mjs` reads
+the tips about the identifier, fetches each tip's URL, and prints the first URL whose response is a key event log of
+that identifier.
+
+```mermaid
+flowchart LR
+  id["an identifier"] -- "tip-board read" --> tips["the tips about it"]
+  tips -- "each tip's content is an OOBI record with a URL" --> fetch["fetch the URL"]
+  fetch -- "the inception event of the log names the identifier" --> accepted["print the URL"]
+  fetch -- "another identifier, an unreachable URL, or no log" --> rejected["reject the tip by name, go on"]
+```
+
+`node scripts/hunter.mjs --about ID --fee N --koios-url URL --network-magic N [--tip-board PATH]` prints the accepted URL
+and exits 0. Every rejected tip is named on the error output with its output reference, its URL and the reason. When no
+tip is accepted it exits 1 and says either that no tip names the identifier or that no tip led to a key event log of it.
+
+The hunter decides by the identifier of the log's first event. It does not verify the log's signatures, and it trusts the
+provider's answer about which tips exist, which is [not proved](#what-is-not-proved). The journey plays its four stories
+on a development chain, with the logs served locally: a tip whose log is the identifier's is accepted, a tip whose URL
+serves another identifier's log is rejected by name, a board with no tip about the identifier fails, and an unreachable
+URL is rejected by name while the next tip is tried.

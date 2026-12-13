@@ -38,4 +38,5 @@ flowchart LR
 | Know exactly what is guaranteed and what is not | [The model](model.md) |
 | Know what the tip asset policy accepts and what it costs | [The minting policy](policy.md) |
 | Post, edit, hand over, burn and read tips from a terminal | [The command line](command-line.md) |
+| See it run on a public test network, and find an identifier's OOBI | [The preprod run](preprod-run.md) |
 | Play it | [The simulator](simulator.md) |
