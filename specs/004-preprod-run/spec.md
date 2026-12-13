@@ -11,9 +11,9 @@ it from the board alone.
 
 ## Decisions (2026-12-13)
 
-- A new preprod wallet for this run: a Singular vault created for it. Only its address is published; no key or
+- Two new preprod wallets for this run: Singular vaults created for it, the second only to hold a tip. Only its address is published; no key or
   passphrase enters a repository, a log or a report.
-- The wallet is funded from the preprod faucet, or, when the faucet cannot be used unattended, by a transfer from an
+- The first wallet is funded from the preprod faucet, or, when the faucet cannot be used unattended, by a transfer from an
   existing preprod wallet whose signing key is used only by its file path.
 - The fee is 1 ADA per tip (1,000,000 lovelace); the policy id for that fee is recorded.
 - The identifier is the GLEIF Root (`EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2`). A tip's content is an OOBI record
@@ -28,14 +28,14 @@ it from the board alone.
 
 - The post of the run is built on preprod with the main build and the funded wallet, and checked against the chain
   with `singular bundle-check`, which reports its fee and execution units; it is not submitted.
-- The full sequence of steps runs on the development chain with the same build: two posts (one to a second address),
+- The full sequence of steps runs on the development chain with the same build: two posts (one to the second wallet),
   an edit, a hand-over and a burn, with `read` and `changes` after each.
 - The hunter runs on that development chain board, whose tips name the identifier's real public OOBI URL, and accepts
   it; it also rejects a tip whose URL serves another identifier's log.
 
 ## The run (after the release)
 
-1. Post two tips about the identifier, one held by the wallet and one by a second address of the wallet.
+1. Post two tips about the identifier, one held by the first wallet and one by the second.
 2. Edit one, hand one over, burn one.
 3. After each step, `tip-board read` and `tip-board changes` are recorded.
 4. Every transaction id with its fee, execution units and donation is recorded in the run report.

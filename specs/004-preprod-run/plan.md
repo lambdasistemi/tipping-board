@@ -11,7 +11,7 @@ model, the policy and the tool's commands do not change.
    URL serves the identifier's key event log is accepted; a tip serving another identifier's log, an unreachable URL
    and an empty board are rejected by name. The logs are served locally in the journey; the live OOBI is fetched only
    in the dry run and the run.
-2. **Run report** `docs/preprod-run.md`, linked from the home page: the wallet address, the funding transaction, the
+2. **Run report** `docs/preprod-run.md`, linked from the home page: the wallet addresses, the funding transaction, the
    policy id for the fee, the dry run's `bundle-check` report and development chain record, and, after the release,
    every preprod transaction with its fee, execution units and donation, the `read`/`changes` outputs, and the
    hunter's output.
