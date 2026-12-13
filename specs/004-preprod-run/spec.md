@@ -11,10 +11,10 @@ it from the board alone.
 
 ## Decisions (2026-12-13)
 
-- Two new preprod wallets for this run: Singular vaults created for it, the second only to hold a tip. Only its address is published; no key or
-  passphrase enters a repository, a log or a report.
-- The first wallet is funded from the preprod faucet, or, when the faucet cannot be used unattended, by a transfer from an
-  existing preprod wallet whose signing key is used only by its file path.
+- Two new preprod wallets for this run, Singular vaults created for it; the second only holds a tip. Only their
+  addresses are published; no key or passphrase enters a repository, a log or a report.
+- The first wallet is funded from the preprod faucet, or, when the faucet cannot be used unattended, by a transfer
+  from an existing preprod wallet whose signing key is used only by its file path.
 - The fee is 1 ADA per tip (1,000,000 lovelace); the policy id for that fee is recorded.
 - The identifier is the GLEIF Root (`EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2`). A tip's content is an OOBI record
   for it (target, URL, date) whose URL serves the identifier's key event log.
