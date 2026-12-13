@@ -1,9 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compareBoards, kindOfMove, nameOf, parseChangeLines, parseReadLines, selftest } from './journey-lib.mjs';
 
+const hunterWallet = 'hunter-poster';
 const root = resolve(new URL('..', import.meta.url).pathname);
 const corpusPath = process.env.CORPUS ?? join(root, 'simulator/tip-board-corpus.json');
 const corpus = JSON.parse(readFileSync(corpusPath, 'utf8'));
@@ -71,6 +73,7 @@ for (const play of plays.filter(expressible)) {
     for (const label of play.source.evidences[cell.e].authorizes) labels.add(label);
   }
 }
+labels.add(hunterWallet);
 const magic = 42;
 const wallets = new Map();
 for (const label of labels) {
@@ -283,6 +286,100 @@ async function play({ slug, source, cells, fee }) {
   return { fee, targets, steps };
 }
 
+function runAsync(command, args) {
+  return new Promise((accept, reject) => {
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => (stdout += chunk));
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    child.on('error', reject);
+    child.on('close', (status) => accept({ status, stdout, stderr }));
+  });
+}
+
+async function hunterStories() {
+  const fee = 1000000;
+  const aid = (name) => `E${name.padEnd(43, '_')}`;
+  const kel = (id) => `{"v":"KERI10JSON0000fd_","t":"icp","d":"${id}","i":"${id}","s":"0","kt":"1","k":["DKeyOfTheJourney"],"nt":"1","n":["ENextKeyDigest"],"bt":"0","b":[],"c":[],"a":[]}-VAA-AABAAattachments`;
+  const served = new Map();
+  const server = createServer((request, response) => {
+    const body = served.get(request.url);
+    response.writeHead(body === undefined ? 404 : 200, { 'content-type': body === undefined ? 'text/plain' : 'application/json+cesr' });
+    response.end(body ?? 'not found');
+  });
+  await new Promise((accept) => server.listen(0, '127.0.0.1', accept));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const closed = createServer();
+  await new Promise((accept) => closed.listen(0, '127.0.0.1', accept));
+  const deadBase = `http://127.0.0.1:${closed.address().port}`;
+  await new Promise((accept) => closed.close(accept));
+  const serve = (id) => {
+    served.set(`/oobi/${id}/controller`, kel(id));
+    return `${base}/oobi/${id}/controller`;
+  };
+  const address = addressOf(hunterWallet);
+  const post = (about, url) => {
+    const name = `hunter: a tip about ${about} naming ${url}`;
+    const content = fresh('content');
+    writeFileSync(content, JSON.stringify({ target: about, url, date: '2026-12-13T09:00:00.000000+00:00' }));
+    const bundle = fresh('bundle');
+    const built = run(TIP_BOARD, ['post', ...provider, '--fee', String(fee), '--about', about, '--output', `${address}=${content}`, '--donation', String(fee), '--wallet-address', address, '--bundle', bundle]);
+    if (built.status !== 0) return fail(`${name}: the tool could not build the post: ${built.stderr.trim()}`);
+    const signed = sign(bundle, hunterWallet);
+    if (signed.status !== 0) return fail(`${name}: the vault could not sign: ${signed.stderr.trim()}`);
+    const sent = submit(bundle, signed.out);
+    if (sent.status !== 0) fail(`${name}: submission failed: ${sent.stderr.trim().split('\n').slice(-3).join(' | ')}`);
+  };
+  const hunt = (about) => runAsync(process.execPath, [join(root, 'scripts/hunter.mjs'), '--about', about, '--fee', String(fee), ...provider, '--tip-board', TIP_BOARD, '--timeout-ms', '10000']);
+  const lines = (text) => text.split('\n').filter((line) => line.length > 0);
+  const urlOf = (row) => JSON.parse(row.content.replace(/^text:/, '')).url;
+  const accepts = async (name, about, good, rejectedWords) => {
+    const rows = read(fee, about);
+    const result = await hunt(about);
+    const before = rows.findIndex((row) => urlOf(row) === good);
+    if (before < 0) return fail(`${name}: the board does not show the tip naming ${good}`);
+    const rejected = lines(result.stderr);
+    if (result.status !== 0 || result.stdout.trim() !== good) fail(`${name}: the hunter did not print ${good}: exit ${result.status}, stdout ${result.stdout.trim()}, stderr ${result.stderr.trim()}`);
+    else if (rejected.length !== before || rows.slice(0, before).some((row, index) => !rejected[index].startsWith(`rejected ${row.txin} ${urlOf(row)}: `) || !rejected[index].includes(rejectedWords))) fail(`${name}: the rejections before the accepted tip are not the ${before} tips read before it, each naming ${rejectedWords}: ${result.stderr.trim()}`);
+    else log(`ok   ${name}: accepted ${good} after rejecting ${before} tips read before it`);
+  };
+  const fails = async (name, about, words) => {
+    const result = await hunt(about);
+    if (result.status !== 1 || result.stdout !== '' || !words.every((word) => result.stderr.includes(word))) fail(`${name}: expected exit 1 naming ${JSON.stringify(words)}: exit ${result.status}, stdout ${result.stdout.trim()}, stderr ${result.stderr.trim()}`);
+    else log(`ok   ${name}: the hunter fails, naming ${words.join(' and ')}`);
+  };
+
+  const found = aid('HunterFindsTheLog');
+  const foreign = aid('HunterRejectsAForeignLog');
+  const foreignOnly = aid('HunterHasOnlyAForeignLog');
+  const foreignOwner = aid('AnotherIdentifierAltogether');
+  const empty = aid('HunterFindsNoTip');
+  const unreachable = aid('HunterSkipsADeadUrl');
+  const unreachableOnly = aid('HunterHasOnlyADeadUrl');
+
+  post(found, serve(found));
+  await accepts('hunter finds the log of the identifier', found, `${base}/oobi/${found}/controller`, '');
+
+  const foreignUrl = serve(foreignOwner);
+  post(foreign, foreignUrl);
+  post(foreign, serve(foreign));
+  await accepts('hunter rejects a tip whose url serves another identifier\'s log', foreign, `${base}/oobi/${foreign}/controller`, `it serves the key event log of ${foreignOwner}`);
+  post(foreignOnly, foreignUrl);
+  await fails('hunter has only a foreign log', foreignOnly, [`rejected `, foreignUrl, `it serves the key event log of ${foreignOwner}`, `no tip led to a key event log of ${foreignOnly}`]);
+
+  await fails('hunter on a board with no tips', empty, [`no tip names the identifier ${empty}`]);
+
+  const deadUrl = `${deadBase}/oobi/${unreachable}/controller`;
+  post(unreachable, deadUrl);
+  post(unreachable, serve(unreachable));
+  await accepts('hunter skips an unreachable url', unreachable, `${base}/oobi/${unreachable}/controller`, 'it cannot be fetched');
+  post(unreachableOnly, `${deadBase}/oobi/${unreachableOnly}/controller`);
+  await fails('hunter has only an unreachable url', unreachableOnly, ['rejected ', 'it cannot be fetched', `no tip led to a key event log of ${unreachableOnly}`]);
+
+  await new Promise((accept) => server.close(accept));
+}
+
 async function checkChanges(slug, result) {
   const [id] = result.targets.values();
   const sent = result.steps.filter((step) => step.identity);
@@ -358,6 +455,8 @@ if (!only || only.includes('fixtures')) {
   await fixtureStory('a-post-below-the-fee-is-refused', 'underpaid');
   await fixtureStory('controller-posts-a-tip-about-its-own-identifier', 'bundled');
 }
+
+if (!only || only.includes('hunter')) await hunterStories();
 
 await shutdown();
 console.log(failures.length > 0 ? `\nJOURNEY FAIL: ${failures.length} failures` : `\nJOURNEY PASS: ${selected.length} stories and forks`);
