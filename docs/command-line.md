@@ -135,7 +135,8 @@ flowchart LR
 and exits 0. Every rejected tip is named on the error output with its output reference, its URL and the reason. When no
 tip is accepted it exits 1 and says either that no tip names the identifier or that no tip led to a key event log of it.
 
-The hunter decides by the identifier of the log's first event. It does not verify the log's signatures, and it trusts the
+The hunter decides by the identifier of the log's first event, and takes a response for the log only when the response
+itself begins with that event: a web page that quotes an inception event is rejected. It does not verify the log's signatures, and it trusts the
 provider's answer about which tips exist, which is [not proved](#what-is-not-proved). The journey plays its four stories
 on a development chain, with the logs served locally: a tip whose log is the identifier's is accepted, a tip whose URL
 serves another identifier's log is rejected by name, a board with no tip about the identifier fails, and an unreachable

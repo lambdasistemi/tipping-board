@@ -20,6 +20,7 @@ const pages = new Map([
   ['http://h/foreign-first', kel(other, about)],
   ['http://h/rotation', rotation],
   ['http://h/document', `{"v":"1","t":"icp","i":"${about}"}`],
+  ['http://h/embedded', `<html><body><pre>${kel(about)}</pre></body></html>`],
   ['http://h/page', '<html><style>a { color: red }</style></html>'],
   ['https://h/secure', kel(about)],
   ['ftp://h/ours', kel(about)],
@@ -40,6 +41,7 @@ const cases = [
   ['decides by the first event, not a later one', [tip('a', 'http://h/foreign-first')], { accepted: null, rejected: 1, words: [other] }],
   ['a log that does not start with an inception is rejected', [tip('a', 'http://h/rotation')], { accepted: null, rejected: 1, words: ['not an inception'] }],
   ['a page that is not a log is rejected', [tip('a', 'http://h/page')], { accepted: null, rejected: 1, words: ['not a key event log'] }],
+  ['a page that shows the identifier\'s inception is not the log', [tip('a', 'http://h/embedded')], { accepted: null, rejected: 1, words: ['not a key event log'] }],
   ['a json document that is not a key event is rejected', [tip('a', 'http://h/document')], { accepted: null, rejected: 1, words: ['not a key event log'] }],
   ['an https url is accepted', [tip('a', 'https://h/secure')], { accepted: 'https://h/secure', rejected: 0 }],
   ['a url of another scheme is rejected before it is fetched', [tip('a', 'ftp://h/ours')], { accepted: null, rejected: 1, words: ['not http or https'] }],
@@ -60,7 +62,8 @@ async function problemsOf(module) {
 
 const mutants = [
   ['accepts any log whatever its identifier', 'found.identifier !== about', 'false'],
-  ['reads the last event of a log, not the first', "text.indexOf('{')", "text.lastIndexOf('{')"],
+  ['reads the last event of a log, not the first', 'text.search(/\\S/)', "text.lastIndexOf('{')"],
+  ['accepts a response that only contains a log', 'text.search(/\\S/)', "text.indexOf('{')"],
   ['accepts a log whose first event is not an inception', "event.t !== 'icp' && event.t !== 'dip'", 'false'],
   ['accepts a response that is no key event log', "!event.v.startsWith('KERI')", 'false'],
   ['treats an empty board as one with no matching tip', 'return { accepted: null, rejections, empty: true };', 'return { accepted: null, rejections, empty: false };'],

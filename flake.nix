@@ -153,6 +153,7 @@
           node scripts/journey.mjs --selftest
           node scripts/hunter.mjs --selftest
           node scripts/check-hunter-mutants.mjs
+          node scripts/check-run-script.mjs
           scratch=$(mktemp -d /tmp/jc.XXXXXX)
           trap 'rm -rf "$scratch"' EXIT
           (cd lean && lake build tip-board-driver >&2 && lake exe tip-board-driver ../offchain/journey/scenarios) > "$scratch/journey-corpus.json"

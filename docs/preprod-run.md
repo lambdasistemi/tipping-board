@@ -61,7 +61,9 @@ size, execution budget, collateral, balance, payer, validity). Nothing was submi
 `scripts/preprod-run.mjs devnet` plays the run's steps on a development chain with the same build: a post held by the
 first wallet, a post held by the second, an edit of the first tip, a hand-over of the second tip to the first wallet
 signed by the second, and a burn of the first tip. After each step it reads the board and asks for the changes. Every
-step passed its bundle check, and every `changes` answer listed the step's transaction.
+step passed its bundle check, the board after each step was compared with the board it should be, and every `changes`
+answer listed exactly the steps taken so far. The development chain journey plays the same sequence, with the logs
+served locally, so a missing post or a wrong signer fails the continuous integration job.
 
 | Step | Fee (lovelace) | Execution units |
 |---|---|---|
@@ -78,11 +80,11 @@ fetched live from the public server.
 
 ## The hunter
 
-The hunter reads the tips about an identifier, fetches each tip's URL, and accepts the first URL whose response starts
-with an inception event of that identifier. It rejects, by name, a tip whose URL serves another identifier's log, a URL
+The hunter reads the tips about an identifier, fetches each tip's URL, and accepts the first URL whose response begins
+with an inception event of that identifier; a page that merely quotes one is rejected. It rejects, by name, a tip whose URL serves another identifier's log, a URL
 that cannot be fetched, and content that is not an OOBI record; it fails when no tip is accepted. See
 [the command line](command-line.md#find-an-oobi-for-an-identifier-the-hunter). The journey plays its four stories, and
-ten mutants of the hunter are each killed by the checks.
+eleven mutants of the hunter are each killed by the checks.
 
 ## The run
 

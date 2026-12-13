@@ -5,8 +5,8 @@ import { unescapeContent } from './journey-lib.mjs';
 export const logLimit = 256 * 1024;
 
 export function firstEvent(text) {
-  const start = text.indexOf('{');
-  if (start < 0) return null;
+  const start = text.search(/\S/);
+  if (start < 0 || text[start] !== '{') return null;
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -132,6 +132,8 @@ function selftest() {
   expect('a later event of another identifier is not the first', inceptionIdentifier(`${icp('ECCC')}${icp('EDDD')}`), { identifier: 'ECCC' });
   expect('a delegated inception', inceptionIdentifier(icp('EEEE').replace('"icp"', '"dip"')), { identifier: 'EEEE' });
   expect('a log starting with a rotation', typeof inceptionIdentifier(icp('EFFF').replace('"icp"', '"rot"')).reason, 'string');
+  expect('an html page showing a matching inception', typeof inceptionIdentifier(`<html><body><pre>${icp('EHHH')}</pre></body></html>`).reason, 'string');
+  expect('a log after leading whitespace', inceptionIdentifier(`\n  ${icp('EIII')}`), { identifier: 'EIII' });
   expect('an html page with braces', typeof inceptionIdentifier('<html><style>a { color: red }</style></html>').reason, 'string');
   expect('json that is not a key event', typeof inceptionIdentifier('{"target":"x","url":"http://x"}').reason, 'string');
   expect('an empty response', typeof inceptionIdentifier('').reason, 'string');

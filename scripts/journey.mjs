@@ -1,11 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createSession, identifier as runIdentifier, runSequence } from './preprod-run.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { compareBoards, kindOfMove, nameOf, parseChangeLines, parseReadLines, selftest } from './journey-lib.mjs';
 
 const hunterWallet = 'hunter-poster';
+const runWallets = ['run-first', 'run-second'];
 const root = resolve(new URL('..', import.meta.url).pathname);
 const corpusPath = process.env.CORPUS ?? join(root, 'simulator/tip-board-corpus.json');
 const corpus = JSON.parse(readFileSync(corpusPath, 'utf8'));
@@ -74,6 +76,7 @@ for (const play of plays.filter(expressible)) {
   }
 }
 labels.add(hunterWallet);
+for (const label of runWallets) labels.add(label);
 const magic = 42;
 const wallets = new Map();
 for (const label of labels) {
@@ -286,6 +289,46 @@ async function play({ slug, source, cells, fee }) {
   return { fee, targets, steps };
 }
 
+const kel = (id) => `{"v":"KERI10JSON0000fd_","t":"icp","d":"${id}","i":"${id}","s":"0","kt":"1","k":["DKeyOfTheJourney"],"nt":"1","n":["ENextKeyDigest"],"bt":"0","b":[],"c":[],"a":[]}-VAA-AABAAattachments`;
+
+async function startLogServer() {
+  const served = new Map();
+  const server = createServer((request, response) => {
+    const body = served.get(request.url);
+    response.writeHead(body === undefined ? 404 : 200, { 'content-type': body === undefined ? 'text/plain' : 'application/json+cesr' });
+    response.end(body ?? 'not found');
+  });
+  await new Promise((accept) => server.listen(0, '127.0.0.1', accept));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return {
+    base,
+    serveAt: (path, id) => {
+      served.set(path, kel(id));
+      return `${base}${path}`;
+    },
+    close: () => new Promise((accept) => server.close(accept)),
+  };
+}
+
+async function sequenceStory() {
+  const logs = await startLogServer();
+  const urls = { first: logs.serveAt(`/first/oobi/${runIdentifier}/controller`, runIdentifier), second: logs.serveAt(`/second/oobi/${runIdentifier}/controller`, runIdentifier) };
+  const passphraseFile = fresh('passphrase');
+  writeFileSync(passphraseFile, passphrase);
+  const sessionWallets = { first: { vault: wallets.get('run-first').vault, passphraseFile, address: addressOf('run-first') }, second: { vault: wallets.get('run-second').vault, passphraseFile, address: addressOf('run-second') } };
+  const lines = [];
+  try {
+    const session = createSession({ tipBoard: TIP_BOARD, singular: SINGULAR, provider, wallets: sessionWallets, work: mkdtempSync(join(work, 'sequence-')), dry: false, say: (line) => lines.push(line) });
+    const outcome = await runSequence({ session, wallets: sessionWallets, urls, say: (line) => lines.push(line) });
+    const moves = outcome.steps.map((step) => step.what);
+    if (moves.length !== 5) fail(`the run's sequence did ${moves.length} steps, not 5: ${moves.join(', ')}`);
+    else log(`ok   the run's sequence: ${moves.join('; ')}; the board, the changes after each step and the hunter's answer (${outcome.accepted}) are as expected`);
+  } catch (failure) {
+    fail(`the run's sequence: ${failure.message}\n${lines.slice(-12).join('\n')}`);
+  }
+  await logs.close();
+}
+
 function runAsync(command, args) {
   return new Promise((accept, reject) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -301,23 +344,13 @@ function runAsync(command, args) {
 async function hunterStories() {
   const fee = 1000000;
   const aid = (name) => `E${name.padEnd(43, '_')}`;
-  const kel = (id) => `{"v":"KERI10JSON0000fd_","t":"icp","d":"${id}","i":"${id}","s":"0","kt":"1","k":["DKeyOfTheJourney"],"nt":"1","n":["ENextKeyDigest"],"bt":"0","b":[],"c":[],"a":[]}-VAA-AABAAattachments`;
-  const served = new Map();
-  const server = createServer((request, response) => {
-    const body = served.get(request.url);
-    response.writeHead(body === undefined ? 404 : 200, { 'content-type': body === undefined ? 'text/plain' : 'application/json+cesr' });
-    response.end(body ?? 'not found');
-  });
-  await new Promise((accept) => server.listen(0, '127.0.0.1', accept));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const logs = await startLogServer();
+  const { base } = logs;
   const closed = createServer();
   await new Promise((accept) => closed.listen(0, '127.0.0.1', accept));
   const deadBase = `http://127.0.0.1:${closed.address().port}`;
   await new Promise((accept) => closed.close(accept));
-  const serve = (id) => {
-    served.set(`/oobi/${id}/controller`, kel(id));
-    return `${base}/oobi/${id}/controller`;
-  };
+  const serve = (id) => logs.serveAt(`/oobi/${id}/controller`, id);
   const address = addressOf(hunterWallet);
   const post = (about, url) => {
     const name = `hunter: a tip about ${about} naming ${url}`;
@@ -377,7 +410,7 @@ async function hunterStories() {
   post(unreachableOnly, `${deadBase}/oobi/${unreachableOnly}/controller`);
   await fails('hunter has only an unreachable url', unreachableOnly, ['rejected ', 'it cannot be fetched', `no tip led to a key event log of ${unreachableOnly}`]);
 
-  await new Promise((accept) => server.close(accept));
+  await logs.close();
 }
 
 async function checkChanges(slug, result) {
@@ -457,6 +490,7 @@ if (!only || only.includes('fixtures')) {
 }
 
 if (!only || only.includes('hunter')) await hunterStories();
+if (!only || only.includes('sequence')) await sequenceStory();
 
 await shutdown();
 console.log(failures.length > 0 ? `\nJOURNEY FAIL: ${failures.length} failures` : `\nJOURNEY PASS: ${selected.length} stories and forks`);
