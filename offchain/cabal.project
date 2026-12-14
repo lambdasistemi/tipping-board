@@ -21,8 +21,8 @@ repository cardano-haskell-packages
 source-repository-package
   type: git
   location: https://github.com/lambdasistemi/singular
-  tag: b0a5671f140c8444174508bc325e673d093380bc
-  --sha256: 047w07lxaswl3ffg14qilb3sw2h129xjcp2gd9smqan1vvxm1v1k
+  tag: e5562680587c098f6d3f82acfdde9f7078c5e05e
+  --sha256: 17cnp7fj2mixsliscishmifd6wvcdzkbqycwmaa5n2b91k4vzrck
   subdir:
     offchain
     offchain/singular-ledger-provider
