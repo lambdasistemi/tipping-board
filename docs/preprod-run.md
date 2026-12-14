@@ -18,8 +18,8 @@ flowchart LR
 ## The identifier and its tip
 
 The identifier is the GLEIF Root, `EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2`. A tip about it is an OOBI record
-(target, URL, date). Two public servers serve its key event log, and both answered with its inception event, whose
-identifier is the GLEIF Root's:
+(target, URL, date). Two public servers are named as serving its key event log. During the run the second answered with its inception
+event, whose identifier is the GLEIF Root's; the first was not fetched:
 
 - `http://5.161.69.25:5623/oobi/EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2/controller`
 - `http://51.161.130.60:5623/oobi/EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2/controller`
@@ -141,4 +141,6 @@ It exited 0. The script's own final hunter step accepted the same URL.
 - Reads and changes are claims by the provider, without a proof, until the asset index is delivered.
 - The run was made once, on preprod, with two wallets and one identifier; no other network was tried, and no failed or
   refused transaction was provoked on preprod.
-- The two public servers answered during the run; nothing here says they keep serving the log.
+- Only the second server's URL was fetched, by the hunter, which answered with an inception event of the GLEIF Root. The
+  first server's URL was on the board until its tip was burned and was never fetched, so whether it serves the log is
+  not established, and nothing here says either server keeps serving it.
