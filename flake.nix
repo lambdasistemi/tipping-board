@@ -20,7 +20,7 @@
       url = "github:intersectmbo/cardano-haskell-packages/8479db771a3186eb326e42d8480eddc20a208275";
       flake = false;
     };
-    singular.url = "github:lambdasistemi/singular/b0a5671f140c8444174508bc325e673d093380bc?dir=offchain";
+    singular.url = "github:lambdasistemi/singular/e5562680587c098f6d3f82acfdde9f7078c5e05e?dir=offchain";
   };
 
   nixConfig = {
