@@ -2286,18 +2286,18 @@
       },
       "locked": {
         "dir": "offchain",
-        "lastModified": 1796988649,
-        "narHash": "sha256-M+xQ+97BKlx1ak9cJnsSAQqux6IRk/CcG5Rr1ekB/BA=",
+        "lastModified": 1797247608,
+        "narHash": "sha256-k+W/yQxpCVuUqpx5vOZvbHPTXKxQR6Yj1T1WId25lp0=",
         "owner": "lambdasistemi",
         "repo": "singular",
-        "rev": "b0a5671f140c8444174508bc325e673d093380bc",
+        "rev": "e5562680587c098f6d3f82acfdde9f7078c5e05e",
         "type": "github"
       },
       "original": {
         "dir": "offchain",
         "owner": "lambdasistemi",
         "repo": "singular",
-        "rev": "b0a5671f140c8444174508bc325e673d093380bc",
+        "rev": "e5562680587c098f6d3f82acfdde9f7078c5e05e",
         "type": "github"
       }
     },
