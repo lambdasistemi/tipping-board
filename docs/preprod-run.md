@@ -5,7 +5,7 @@
 You want to know that the tip board works on a public test network, with real money rules and a real identifier, and
 what each step costs. This page records the preparation: two funded wallets, the policy for the run's fee, the run's
 first post built and checked against preprod without being sent, the whole sequence played on a development chain, and
-the hunter that finds the identifier's OOBI from the board alone. The run itself waits for the released tool.
+the hunter that finds the identifier's OOBI from the board alone. The run itself was made on preprod with release 1.0.0 of the tip board and Singular 1.2.0, and its five transactions are listed below with what the chain recorded for each.
 
 ```mermaid
 flowchart LR
@@ -88,11 +88,57 @@ eleven mutants of the hunter are each killed by the checks.
 
 ## The run
 
-The run posts two tips about the identifier, edits one, hands one over and burns one, records `read` and `changes` after
-each step, records every transaction with its fee, execution units and donation, and runs the hunter against preprod
-with only the identifier. It waits for the released tool: nothing has been sent to preprod by the tip board yet.
+The run used release 1.0.0 of the tip board and Singular 1.2.0, both built from the release tag, and the two wallets
+above. It posted two tips about the GLEIF Root, edited one, handed one over, burned one, and ran the hunter. Every
+step passed its bundle check before it was signed, the board after each step was compared with the board it should
+be, and every `changes` answer listed exactly the steps taken so far. The script exited 0.
+
+Koios reports every transaction below as in a block, and its fee, donation, signer and execution units are read from
+the chain's record of it, not from the tool. The signer is the wallet whose address supplied every input. Both posts
+and the burn run the tip policy; the edit and the hand-over run no script. The two posts each donated the policy's fee
+of 1,000,000 lovelace to the treasury.
+
+| Step | Transaction | Block | Signer wallet | Fee (lovelace) | Execution units | Donation (lovelace) |
+|---|---|---|---|---|---|---|
+| post of the first tip | [`e6d20dcbbc08c1ac64aa2e1ccceee7090459926309286c76c967213665b4f4de`](https://preprod.cardanoscan.io/transaction/e6d20dcbbc08c1ac64aa2e1ccceee7090459926309286c76c967213665b4f4de) | 5,528,615 | first | 208,721 | memory 36,462; steps 11,861,268 | 1,000,000 |
+| post of the second tip, held by the second wallet | [`57a847636445dd4541fe3a0c5c20f3b1b0e90fcb08aab2abde09276c8be995b8`](https://preprod.cardanoscan.io/transaction/57a847636445dd4541fe3a0c5c20f3b1b0e90fcb08aab2abde09276c8be995b8) | 5,528,617 | first | 208,853 | memory 36,462; steps 11,861,268 | 1,000,000 |
+| edit of the first tip | [`f926fbbab84961c48d509da544d287eca2a86800ca9accf61f996ff205d596d8`](https://preprod.cardanoscan.io/transaction/f926fbbab84961c48d509da544d287eca2a86800ca9accf61f996ff205d596d8) | 5,528,619 | first | 183,013 | none | 0 |
+| hand-over of the second tip to the first wallet | [`f6b474122376c4fbb380adbc135d32266b3792bf2dd186f578efaa412e529038`](https://preprod.cardanoscan.io/transaction/f6b474122376c4fbb380adbc135d32266b3792bf2dd186f578efaa412e529038) | 5,528,623 | second | 183,145 | none | 0 |
+| burn of the first tip | [`6d6d2af06662446568aea8326bc6380248f6661c30969654ae66c31c27027e37`](https://preprod.cardanoscan.io/transaction/6d6d2af06662446568aea8326bc6380248f6661c30969654ae66c31c27027e37) | 5,528,625 | first | 196,107 | memory 35,132; steps 11,297,586 | 0 |
+
+The chain's numbers equal the tool's: the bundle checks reported the same fees and execution units before signing. A
+post costs 25,708 lovelace more than an edit or a hand-over, the price of running the policy.
+
+### The board after each step
+
+After each step `read` returned these tips, and `changes` returned the steps taken so far, each with its block.
+
+| After | Tips on the board, by holder | Changes |
+|---|---|---|
+| post of the first tip | first wallet: the first server's URL, dated 09:00 | the first post |
+| post of the second tip | first wallet: the first server's URL, dated 09:00; second wallet: the second server's URL, dated 09:05 | both posts |
+| edit of the first tip | first wallet: the first server's URL, dated 10:00; second wallet: the second server's URL, dated 09:05 | both posts, the edit |
+| hand-over of the second tip | first wallet: both URLs, the first dated 10:00 and the second 09:05 | both posts, the edit, the hand-over |
+| burn of the first tip | first wallet: the second server's URL, dated 09:05 | both posts, the edit, the hand-over, the burn |
+
+At the end of the run the board holds one tip about the GLEIF Root, held by the first wallet, and the two donations,
+2,000,000 lovelace in all, went to the treasury.
+
+### The hunter on preprod
+
+The hunter, run on its own with only the identifier against the preprod provider, read that tip, fetched its URL from
+the public server, found an inception event of the GLEIF Root as the first event of the response, and printed
+
+```
+http://51.161.130.60:5623/oobi/EDP1vHcw_wc4M__Fj53-cJaBnZZASd-aMTaSyWEQ-PC2/controller
+```
+
+It exited 0. The script's own final hunter step accepted the same URL.
 
 ## Not established
 
-The hunter does not verify the signatures of the log it fetches; it decides by the identifier of the first event. Reads
-are claims by the provider, without a proof, until the asset index is delivered.
+- The hunter does not verify the signatures of the log it fetches; it decides by the identifier of the first event.
+- Reads and changes are claims by the provider, without a proof, until the asset index is delivered.
+- The run was made once, on preprod, with two wallets and one identifier; no other network was tried, and no failed or
+  refused transaction was provoked on preprod.
+- The two public servers answered during the run; nothing here says they keep serving the log.
