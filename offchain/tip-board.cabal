@@ -1,6 +1,6 @@
 cabal-version: 3.4
 name:          tip-board
-version:       1.0.0.0
+version:       1.1.0.0
 synopsis:      The tip board command-line tool
 description:
   Post, edit, hand over and burn tips about identifiers, and read them, on Cardano.

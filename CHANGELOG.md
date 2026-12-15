@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/lambdasistemi/tipping-board/compare/v1.0.0...v1.1.0) (2026-12-15)
+
+
+### Features
+
+* mount the shared wallet commands as tip-board wallet ([#7](https://github.com/lambdasistemi/tipping-board/issues/7)) ([b63acd0](https://github.com/lambdasistemi/tipping-board/commit/b63acd0ded7c41926ef809ca12b225a76e1ffa0c))
+
 ## 1.0.0 (2026-12-14)
 
 
