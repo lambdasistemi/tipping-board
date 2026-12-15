@@ -58,6 +58,10 @@ size, execution budget, collateral, balance, payer, validity). Nothing was submi
 
 ## The whole sequence on a development chain
 
+`scripts/preprod-run.mjs` makes the development wallets, and signs and submits every step, with `tip-board wallet create`, `sign` and
+`submit`; each bundle is also checked against the provider with `singular bundle-check`, which refuses a fee below the minimum
+and a placeholder or over-limit execution budget before anything is signed.
+
 `scripts/preprod-run.mjs devnet` plays the run's steps on a development chain with the same build: a post held by the
 first wallet, a post held by the second, an edit of the first tip, a hand-over of the second tip to the first wallet
 signed by the second, and a burn of the first tip. After each step it reads the board and asks for the changes. Every

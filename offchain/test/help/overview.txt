@@ -1,0 +1,21 @@
+Usage: tip-board COMMAND
+
+Post, edit, hand over and burn tips about identifiers, and read them
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  Output version information: 1.0.0-commit-unknown-wallet-0.1.0-commit-unknown
+  switch: --version
+
+Available commands:
+  policy      print the policy id and script for a fee                                   
+  post        post tips about an identifier                                              
+  edit        replace the content of a tip you hold                                      
+  hand-over   give a tip you hold to another address                                     
+  burn        burn a tip you hold                                                        
+  read        list the tips about an identifier; the answer is not proved                
+  changes     list what happened to the tips about an identifier                         
+  wallet      Cardano wallet operator: keep a signing key in an age vault, check and sign
+

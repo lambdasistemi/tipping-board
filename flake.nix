@@ -20,7 +20,7 @@
       url = "github:intersectmbo/cardano-haskell-packages/8479db771a3186eb326e42d8480eddc20a208275";
       flake = false;
     };
-    singular.url = "github:lambdasistemi/singular/e5562680587c098f6d3f82acfdde9f7078c5e05e?dir=offchain";
+    singular.url = "github:lambdasistemi/singular/6193aa6537b46020e7b2c192c559d6c6566b15fa?dir=offchain";
   };
 
   nixConfig = {
@@ -125,6 +125,28 @@
         pkgs = haskellPkgs;
       };
       tipBoardComponents = tipBoardProject.project.hsPkgs.tip-board.components;
+      # the cwt of the wallet library pin the board mounts, the oracle of the mount
+      cwtOfPin = tipBoardProject.project.hsPkgs.cardano-wallet-tools.components.exes.cwt;
+      # the release the manifest states and the commit the flake stands at
+      boardCommit = self.rev or self.dirtyRev or "unknown";
+      # the commit of the wallet library the board pins, read from the pin itself
+      walletCommit =
+        builtins.head (
+          builtins.match
+            ".*location: https://github.com/lambdasistemi/cardano-wallet-tools[[:space:]]+tag: ([0-9a-f]{40}).*"
+            (builtins.readFile ./offchain/cabal.project)
+        );
+      stamp = import ./nix/stamp-commit.nix { pkgs = haskellPkgs; };
+      # the program as it is packaged: the commits of the board and of the wallet
+      # library stamped into it; the build the tests run is the unstamped one
+      tipBoardStamped = stamp {
+        exe = tipBoardComponents.exes.tip-board;
+        program = "tip-board";
+        stamps = [
+          { slot = "TIP-BOARD-COMMIT-SLOT-V1"; commit = boardCommit; }
+          { slot = "CWT-COMMIT-SLOT-V1"; commit = walletCommit; }
+        ];
+      };
       offchainCheck = pkgs.writeShellApplication {
         name = "offchain-check";
         runtimeInputs = [
@@ -142,7 +164,15 @@
           node scripts/check-singular-pin.mjs --selftest
           nix develop .#offchain --quiet -c bash scripts/check-format-lint.sh
           echo "the formatter and the linter accept the sources"
-          ${tipBoardComponents.tests.unit-tests}/bin/unit-tests
+          TIP_BOARD=${tipBoardComponents.exes.tip-board}/bin/tip-board \
+            CWT=${cwtOfPin}/bin/cwt \
+            ${tipBoardComponents.tests.unit-tests}/bin/unit-tests
+          node scripts/check-version.mjs --selftest
+          node scripts/check-version.mjs \
+            ${tipBoardStamped}/bin/tip-board \
+            ${cwtOfPin}/bin/cwt \
+            ${boardCommit}
+          node scripts/check-linked.mjs ${tipBoardStamped}/bin/tip-board
           node scripts/check-reader-mutants.mjs
         '';
       };
@@ -188,7 +218,7 @@
         policy-check = policyCheck;
         offchain-check = offchainCheck;
         journey-check = journeyCheck;
-        tip-board = tipBoardComponents.exes.tip-board;
+        tip-board = tipBoardStamped;
         tip-board-fixture = tipBoardComponents.exes.tip-board-fixture;
         tip-board-unit-tests = tipBoardComponents.tests.unit-tests;
         devnet = singular.packages.${system}.devnet;

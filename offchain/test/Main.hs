@@ -32,26 +32,26 @@ import Cardano.Ledger.Mary.Value
     , PolicyID (..)
     )
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Wallet.Tools.Ledger.Bundle
+    ( Bundle (..)
+    , checkBundle
+    , decodeBundle
+    , encodeBundle
+    )
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Base16 qualified as Base16
 import Data.ByteString.Short qualified as Short
 import Data.Function ((&))
-import Data.List (isInfixOf, nub)
+import Data.List (nub)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict qualified as Map
 import Data.Maybe (fromJust)
 import Data.Text qualified as Text
 import Data.Word (Word64, Word8)
 import Lens.Micro ((.~))
-import Options.Applicative (ParserResult (..), renderFailure)
+import MountSpec qualified
 import PlutusCore.Data qualified as Plutus
-import Singular.Registry.Bundle
-    ( Bundle (..)
-    , checkBundle
-    , decodeBundle
-    , encodeBundle
-    )
 import Singular.Registry.LedgerProvider
     ( HistoricalTransaction (..)
     , HistoryBlock (..)
@@ -75,8 +75,7 @@ import TipBoard.Counting
     , countTips
     )
 import TipBoard.Options
-    ( parseCommand
-    , parseTxIn
+    ( parseTxIn
     , renderContent
     , sinceHeight
     )
@@ -293,7 +292,10 @@ kindsOf :: [Change] -> [Kind]
 kindsOf = map changeKind
 
 main :: IO ()
-main = hspec $ do
+main = hspec (unitSpec >> MountSpec.spec)
+
+unitSpec :: Spec
+unitSpec = do
     describe "the asset name of an identifier" $ do
         it
             "is the blake2b-256 of its UTF-8 bytes, as an independent implementation computes it"
@@ -653,58 +655,11 @@ main = hspec $ do
             parseTxIn "nonsense" `shouldSatisfy` either (const True) (const False)
             parseTxIn (Text.pack (replicate 63 'a' <> "#3"))
                 `shouldSatisfy` either (const True) (const False)
-
-    describe "the command line" $ do
-        it "takes no key, key file or passphrase on any command" $ do
-            let helps = [helpOf [command', "--help"] | command' <- commands]
-            length helps `shouldBe` length commands
-            forM_' helps $ \help -> do
-                help `shouldSatisfy` (not . null)
-                help `shouldSatisfy` (not . mentionsKey)
-        it "refuses a post with no output" $
-            parseCommand
-                [ "post"
-                , "--koios-url"
-                , "u"
-                , "--network-magic"
-                , "1"
-                , "--fee"
-                , "1"
-                , "--about"
-                , "x"
-                , "--donation"
-                , "1"
-                , "--wallet-address"
-                , "a"
-                , "--bundle"
-                , "b"
-                ]
-                `shouldSatisfy` isFailure
   where
     forM_' items body = mapM_ body items
     isRefusalOf expected = \case
         Left (Refused why) -> why == expected
         Right _ -> False
-    isFailure = \case
-        Failure _ -> True
-        _ -> False
-    commands =
-        [ "policy"
-        , "post"
-        , "edit"
-        , "hand-over"
-        , "burn"
-        , "read"
-        , "changes"
-        , "submit"
-        ]
-    helpOf arguments = case parseCommand arguments of
-        Failure failure -> fst (renderFailure failure "tip-board")
-        _ -> ""
-    mentionsKey text =
-        any
-            (`isInfixOf` text)
-            ["skey", "passphrase", "signing-key", "--key", "--vault", "mnemonic"]
     vectors =
         [
             ( "EINmHd5g7iV-UldkkkKyBIH052bIyxZNBn9pq-zNrYoS"

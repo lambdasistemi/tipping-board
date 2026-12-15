@@ -22,8 +22,9 @@ own settings (`--fee`, `--about`, `--bundle`, …) stay its own. The flags the b
 command line in use changes; the board read no variable and no configuration file before, so
 nothing is removed and nothing needs refusing.
 
-**A user asks what they are running.** `tip-board --version` and the first line of `tip-board
---help` name the board's release and commit and the wallet library's release and commit it embeds.
+**A user asks what they are running.** `tip-board --version` and the version row of `tip-board
+--help` (where `opt-env-conf` states it, as for `cwt`) name the board's release and commit and the
+wallet library's release and commit it embeds.
 
 ## Requirements and invariants
 
@@ -31,16 +32,21 @@ nothing is removed and nothing needs refusing.
 |---|---|---|
 | wallet-tree-mounted-unchanged | for every command of the wallet tree, `tip-board wallet <command> --help` equals `cwt <command> --help` with `cwt` replaced by `tip-board wallet`, the `cwt` built from the same pin; the set of commands is read from the tree, not listed by hand | a command is missing, added, renamed or its page differs |
 | top-level-submit-refused | `tip-board submit …` exits with the usage status, naming the unknown command | it runs, or exits 0 |
-| version-names-both | the packaged `tip-board --version` prints the board's release and commit and the wallet library's release and commit; neither reads `unknown` on the packaged build | either is missing or `unknown` |
+| version-names-both | the packaged `tip-board --version` prints the board's release and commit and the wallet library's release and commit, each compared exactly, and the overview's version row states the same; neither reads `unknown` on the packaged build | either is missing, inexact or `unknown` |
 | board-reads-shared-settings | a board command given the provider only by `CWT_*` variables, or only by the wallet configuration file, reads the chain from that provider | it ignores them or requires its own flag |
 | bundles-signed-by-the-mount | a bundle any board write produces is checked, signed and submitted by `tip-board wallet bundle-check`, `sign` and `submit` on the development chain | any of them refuses a bundle the model accepts |
 | wallet-send-on-devnet | `tip-board wallet send` pays from a journey vault on the development chain and the payment is seen on chain | the send is refused or not observed |
 | command-lines-preserved | every board command line in the journey, the run script and the docs gives the same outcome as before the change, refusals included | an outcome changes other than the removed `tip-board submit` |
-| no-singular-signing-or-submission | signing and submission go only through the wallet library and haskell-lockness; the board no longer depends on Singular's command-line library (`submitBundleFor`, `koiosEnv`) nor on the `singular` executable | the dependency or the call remains |
+| no-singular-signing-or-submission | signing and submission go only through the wallet library and haskell-lockness; the program no longer depends on Singular's command-line library (`submitBundleFor`, `koiosEnv`). The run script and the journey keep `singular bundle-check` for the provider inspection of a bundle (fee against the minimum, execution budgets), which the wallet library's offline `bundle-check` does not do (cardano-wallet-tools#33) | the dependency or a signing or submitting call through Singular remains |
 | help-meets-the-bar | the board's overview fits a screen, every board command has its own `--help` with a description on every option, and the help pages are snapshots checked in CI | a page is missing, a description is missing, or a page changes without its snapshot |
 | docs-quote-the-program | the wallet page is the library's generated page for `tip-board wallet`, checked for staleness in CI; `docs/command-line.md` and the runbooks name `tip-board wallet sign`/`submit` and no longer `singular wallet sign`, `singular submit` or `tip-board submit` | a stale page or an old invocation remains |
 
 ## Out of scope
 
-The registry logic (reads, builds) stays on Singular's registry library at its current pin. The
-policy, the Lean model and the simulator do not change.
+The registry logic (reads, builds) stays on Singular's registry library. Its pin moves from v1.2.0
+(e5562680) to 6193aa65, whose development-chain Koios facade returns the block keys the wallet
+library's Koios backend reads (Singular #878); the library the board links differs from v1.2.0 only
+by the contract table data file recording that release. The facade answers a node's rejection of a
+submission with a bare string, so `tip-board wallet submit` reports it as sent with an unknown
+outcome (singular#883); the journey confirms the node's refusal of an underpaid post from the
+facade's record of the exchange. The policy, the Lean model and the simulator do not change.

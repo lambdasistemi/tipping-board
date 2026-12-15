@@ -21,12 +21,24 @@ repository cardano-haskell-packages
 source-repository-package
   type: git
   location: https://github.com/lambdasistemi/singular
-  tag: e5562680587c098f6d3f82acfdde9f7078c5e05e
-  --sha256: 17cnp7fj2mixsliscishmifd6wvcdzkbqycwmaa5n2b91k4vzrck
+  tag: 6193aa6537b46020e7b2c192c559d6c6566b15fa
+  --sha256: 153hi02ni2c4kk306d1k9331xvgpy8a0lvayr4031jczzpsiv3pa
   subdir:
     offchain
     offchain/singular-ledger-provider
     offchain/koios-ledger-provider
+
+source-repository-package
+  type: git
+  location: https://github.com/lambdasistemi/cardano-wallet-tools
+  tag: e8320035144ce46394e04e6329d6306b2f4ff6cd
+  --sha256: 01hs3kq5xfc8cnp4p96vyn54fan5f92kazy48abwixymm6b400yb
+
+source-repository-package
+  type: git
+  location: https://github.com/lambdasistemi/haskell-lockness
+  tag: e53b1be890f8d980b26065ea82b6a697a9ee9dc5
+  --sha256: 11b5ki5zg2qc7mhyv8av5vsglsl3wb8psppw7almqgl7b9wp7dgl
 
 source-repository-package
   type: git
