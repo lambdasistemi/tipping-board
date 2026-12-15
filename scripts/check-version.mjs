@@ -27,17 +27,17 @@ if (process.argv[2] === '--selftest') {
   const manifest = JSON.parse(readFileSync(join(root, '.release-please-manifest.json'), 'utf8'))['.'];
   const pin = /location: https:\/\/github.com\/lambdasistemi\/cardano-wallet-tools\n\s+tag: ([0-9a-f]{40})/.exec(readFileSync(join(root, 'offchain/cabal.project'), 'utf8'))[1];
   const commit = 'abcdef0';
-  const good = `${manifest}-commit-${commit}-wallet-0.1.0-commit-${pin}`;
+  const good = `${manifest}-commit-${commit}-wallet-0.2.0-commit-${pin}`;
   let made = 0;
   const board = (version, row = version) => program(`tb-${(made += 1)}`, `case "$1" in --version) echo "tip-board ${version}" ;; --help) echo "Usage: tip-board COMMAND"; echo "  Output version information: ${row}" ;; esac`);
-  const reference = program('cwt-ok', 'echo "cwt 0.1.0-commit-unknown"');
+  const reference = program('cwt-ok', 'echo "cwt 0.2.0-commit-unknown"');
   const silent = program('cwt-silent', 'exit 0');
-  const failing = program('cwt-failing', 'echo "cwt 0.1.0-commit-unknown"; exit 3');
+  const failing = program('cwt-failing', 'echo "cwt 0.2.0-commit-unknown"; exit 3');
   const attempt = (tb, cw) => spawnSync(process.execPath, [new URL(import.meta.url).pathname, tb, cw, commit], { encoding: 'utf8' });
   const cases = [
     ['the right version passes', board(good), reference, 0],
     ['a release that only starts like the board release is refused', board(good.replace(`${manifest}-`, `${manifest}1-`)), reference, 1],
-    ['a wallet release that only starts like the library release is refused', board(good.replace('wallet-0.1.0', 'wallet-0.1.01')), reference, 1],
+    ['a wallet release that only starts like the library release is refused', board(good.replace('wallet-0.2.0', 'wallet-0.2.01')), reference, 1],
     ['a version missing from the overview is refused', board(good, 'unknown'), reference, 1],
     ['a reference that prints nothing is refused', board(good), silent, 1],
     ['a reference that fails is refused', board(good), failing, 1],

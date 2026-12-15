@@ -14,4 +14,4 @@
 
 ## Before ready
 
-- [ ] pin-v0-2-0: the wallet library pinned at the v0.2.0 tag
+- [x] pin-v0-2-0: the wallet library pinned at the v0.2.0 tag
