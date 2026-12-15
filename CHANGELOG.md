@@ -5,7 +5,6 @@
 
 ### Features
 
-* mount the shared wallet commands as tip-board wallet ([5ee642f](https://github.com/lambdasistemi/tipping-board/commit/5ee642f685b3f644feef081c29a7ef74e4852a71))
 * mount the shared wallet commands as tip-board wallet ([#7](https://github.com/lambdasistemi/tipping-board/issues/7)) ([b63acd0](https://github.com/lambdasistemi/tipping-board/commit/b63acd0ded7c41926ef809ca12b225a76e1ffa0c))
 
 ## 1.0.0 (2026-12-14)
