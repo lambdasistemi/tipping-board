@@ -380,13 +380,23 @@ spec = do
         , ["create", "--bogus"]
         ]
 
-{- | A page equals the snapshot checked in for it; a page without a
-snapshot is a page nobody has looked at.
+{- | A page equals the snapshot checked in for it, where the version the
+program states stands as @\@VERSION\@@; a page without a snapshot is a page
+nobody has looked at. The version is the one the program reports, so a
+release changes no snapshot; the release itself is checked on the packaged
+program.
 -}
 matchesSnapshot :: String -> String -> IO ()
 matchesSnapshot name page = do
     file <- repositoryFile ("offchain/test/help" </> name <> ".txt")
     present <- doesFileExist file
     if present
-        then readFile file >>= (`shouldBe` page)
+        then do
+            version <- tipBoard ["--version"]
+            runExit version `shouldBe` ExitSuccess
+            stated <- case words (runOut version) of
+                [_, v] -> pure v
+                _ -> fail ("--version stated no single version: " <> runOut version)
+            snapshot <- readFile file
+            replaceAll "@VERSION@" stated snapshot `shouldBe` page
         else expectationFailure ("no snapshot " <> file)
