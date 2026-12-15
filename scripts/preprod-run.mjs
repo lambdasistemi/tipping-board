@@ -16,7 +16,7 @@ export const oobiUrls = {
 const usage = `usage:
   preprod-run.mjs devnet
   preprod-run.mjs preprod --first-vault FILE --first-passphrase-file FILE --second-vault FILE --second-passphrase-file FILE --koios-url URL [--koios-token-file FILE] [--dry]
-the executables come from TIP_BOARD, SINGULAR and, for devnet, DEVNET`;
+the executables come from TIP_BOARD, SINGULAR (the provider inspection of a bundle) and, for devnet, DEVNET`;
 
 export function parseArguments(argv) {
   const [mode, ...rest] = argv;
@@ -68,6 +68,7 @@ export function createSession({ tipBoard, singular, provider, wallets, work, dry
     return path;
   };
   const tool = (args) => execute(tipBoard, [...args, ...provider]);
+  const wallet = (args, stdinFile) => execute(tipBoard, ['wallet', ...args], stdinFile);
   const board = (about) => parseReadLines(must('read', tool(['read', '--fee', String(fee), '--about', about])).stdout);
 
   const heightOf = async (identity) => {
@@ -84,6 +85,10 @@ export function createSession({ tipBoard, singular, provider, wallets, work, dry
   };
 
   const checked = (bundle, what) => {
+    const offline = wallet(['bundle', 'check', bundle]);
+    if (offline.status !== 0) throw new Error(`${what}: the offline bundle check did not pass: ${offline.stderr.trim()}`);
+    // The provider inspection of the bundle (fee, script integrity, execution budget, collateral,
+    // balance) is Singular's: neither signing nor submission, and not part of the wallet tree.
     const result = execute(singular, ['bundle-check', bundle, ...provider]);
     const report = JSON.parse(result.stdout || '{}');
     if (result.status !== 0 || report.passed !== true) throw new Error(`${what}: the bundle check did not pass: ${result.stderr.trim()}`);
@@ -102,8 +107,8 @@ export function createSession({ tipBoard, singular, provider, wallets, work, dry
     say(`${what}: bundle ${result.identity}, fee ${result.fee} lovelace, execution units memory ${result.memory} steps ${result.steps}`);
     if (dry) return { ...result, what, dry: true };
     const witnesses = fresh('witnesses');
-    must(`${what}: sign`, execute(singular, ['wallet', 'sign', bundle, '--vault', wallets[signer].vault, '--passphrase-fd', '0', '--out', witnesses], wallets[signer].passphraseFile));
-    must(`${what}: submit`, tool(['submit', bundle, '--witnesses', witnesses]));
+    must(`${what}: sign`, wallet(['sign', bundle, '--signing-key-vault', wallets[signer].vault, '--passphrase-fd', '0', '--out', witnesses], wallets[signer].passphraseFile));
+    must(`${what}: submit`, wallet(['submit', bundle, '--witnesses', witnesses, ...provider]));
     const height = await waitHeight(result.identity);
     firstHeight ??= height;
     taken.push({ about, identity: result.identity, kind: build[0] });
@@ -176,8 +181,8 @@ async function main(argv) {
       writeFileSync(passphraseFile, 'a development passphrase\n');
       for (const name of ['first', 'second', 'third']) {
         const vault = join(work, `${name}.vault`);
-        must(`wallet create ${name}`, execute(singular, ['wallet', 'create', '--vault', vault, '--network-magic', '42', '--passphrase-fd', '0'], passphraseFile));
-        const address = must(`wallet address ${name}`, execute(singular, ['wallet', 'address', '--vault', vault, '--network-magic', '42', '--passphrase-fd', '0'], passphraseFile)).stdout.trim();
+        must(`wallet create ${name}`, execute(tipBoard, ['wallet', 'create', '--out', vault, '--network-magic', '42', '--work-factor', '10', '--passphrase-fd', '0'], passphraseFile));
+        const address = must(`wallet address ${name}`, execute(tipBoard, ['wallet', 'address', '--signing-key-vault', vault, '--network-magic', '42', '--passphrase-fd', '0'], passphraseFile)).stdout.trim();
         wallets[name] = { vault, passphraseFile, address };
       }
       devnetDirectory = mkdtempSync(join('/tmp', 'dn'));
@@ -201,7 +206,7 @@ async function main(argv) {
       for (const name of ['first', 'second']) {
         const vault = options.get(`--${name}-vault`);
         const passphraseFile = options.get(`--${name}-passphrase-file`);
-        const address = must(`wallet address ${name}`, execute(singular, ['wallet', 'address', '--vault', vault, '--network-magic', '1', '--passphrase-fd', '0'], passphraseFile)).stdout.trim();
+        const address = must(`wallet address ${name}`, execute(tipBoard, ['wallet', 'address', '--signing-key-vault', vault, '--network-magic', '1', '--passphrase-fd', '0'], passphraseFile)).stdout.trim();
         wallets[name] = { vault, passphraseFile, address };
       }
       provider = ['--koios-url', options.get('--koios-url'), '--network-magic', '1', ...(options.has('--koios-token-file') ? ['--koios-token-file', options.get('--koios-token-file')] : [])];

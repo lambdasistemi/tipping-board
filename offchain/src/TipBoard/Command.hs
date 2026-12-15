@@ -3,6 +3,11 @@ module TipBoard.Command (run) where
 import Cardano.Crypto.Hash.Class (hashToBytes)
 import Cardano.Ledger.Hashes (ScriptHash (..))
 import Cardano.Ledger.Mary.Value (PolicyID (..))
+import Cardano.Wallet.Tools.Wallet
+    ( ProviderSettings (..)
+    , runWallet
+    , walletChainBackend
+    )
 import Control.Exception (SomeException, try)
 import Control.Monad (forM_)
 import Control.Tracer (nullTracer)
@@ -12,11 +17,9 @@ import Data.ByteString qualified as BS
 import Data.ByteString.Short qualified as Short
 import Data.Text (Text)
 import Data.Text.IO qualified as Text.IO
-import Singular.CLI.Session (koiosEnv)
-import Singular.CLI.Submit (submitBundleFor)
 import Singular.Registry.Evidence (NoWitness)
 import Singular.Registry.LedgerProvider (Network (..), Session)
-import Singular.Registry.ProviderSettings (ProviderSettings (..))
+import Singular.Registry.ProviderSettings qualified as Singular
 import Singular.Registry.SessionIO (withLatest)
 import Singular.Registry.Terminal (Capabilities (..), withReads)
 import System.Exit (ExitCode (..), exitWith)
@@ -26,13 +29,12 @@ import TipBoard.Bundle (bundleOf, writeBundle)
 import TipBoard.Changes (changesAfter)
 import TipBoard.Options
     ( Command (..)
-    , Provider
+    , boardMount
     , hex
     , parseAddress
     , parseTxIn
     , renderChange
     , renderTip
-    , settingsOf
     )
 import TipBoard.Policy
     ( Policy (..)
@@ -57,10 +59,20 @@ failWith message = do
 orFail :: Either String a -> IO a
 orFail = either failWith pure
 
+-- | The settings the registry library opens its reads from.
+registrySettings :: ProviderSettings -> Singular.ProviderSettings
+registrySettings provider =
+    Singular.ProviderSettings
+        { Singular.providerUrl = koiosUrl provider
+        , Singular.providerMagic = fromIntegral (koiosMagic provider)
+        , Singular.providerTokenFile = koiosTokenFile provider
+        , Singular.providerTimeDirectory = koiosNetworkTime provider
+        }
+
 withSession
-    :: Provider -> (Network -> Session NoWitness IO -> IO a) -> IO a
+    :: ProviderSettings -> (Network -> Session NoWitness IO -> IO a) -> IO a
 withSession provider body =
-    withReads nullTracer nullTracer (settingsOf provider) $ \capabilities ->
+    withReads nullTracer nullTracer (registrySettings provider) $ \capabilities ->
         let (network, _) = capReads capabilities
         in  withLatest (capReads capabilities) (body network)
 
@@ -77,7 +89,7 @@ readContent path = do
                 ("cannot read " <> path <> ": " <> show (failure :: SomeException))
 
 finishWrite
-    :: Provider
+    :: ProviderSettings
     -> Text
     -> FilePath
     -> Either String Built
@@ -86,7 +98,7 @@ finishWrite provider commandName bundlePath built = do
     Built{builtTransaction, builtSigner, builtEffects} <- orFail built
     let bundle =
             bundleOf
-                (providerMagic (settingsOf provider))
+                (koiosMagic provider)
                 ("tip-board " <> commandName)
                 builtSigner
                 builtEffects
@@ -162,15 +174,8 @@ run = \case
         changes <- withSession provider $ \_ session ->
             changesAfter session (policyId policy) (tipAssetName about) since
         forM_ changes (Text.IO.putStrLn . renderChange)
-    Submit provider bundlePath witnesses -> do
-        code <-
-            submitBundleFor
-                "tip-board"
-                (koiosEnv nullTracer)
-                (settingsOf provider)
-                bundlePath
-                witnesses
-                Nothing
-        exitWith code
+    Wallet walletCommand -> do
+        backend <- walletChainBackend walletCommand
+        runWallet boardMount backend walletCommand >>= exitWith
   where
     forM' xs f = mapM f xs

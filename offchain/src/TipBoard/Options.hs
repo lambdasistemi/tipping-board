@@ -1,10 +1,19 @@
+{- |
+Module      : TipBoard.Options
+Description : The command line of the tip board
+License     : Apache-2.0
+
+The board's own commands as @opt-env-conf@ settings, and the wallet
+command tree of cardano-wallet-tools mounted under @wallet@. The
+provider of a board command is read through the shared wallet
+settings: the flag, the @CWT_*@ variable and the key of the wallet
+configuration file are the same as for every wallet command.
+-}
 module TipBoard.Options
     ( Command (..)
-    , Provider (..)
     , commandParser
-    , providerParser
-    , settingsOf
-    , parseCommand
+    , boardMount
+    , boardSummary
     , sinceHeight
     , parseTxIn
     , parseAddress
@@ -21,6 +30,16 @@ import Cardano.Ledger.Address (Addr, decodeAddrEither)
 import Cardano.Ledger.BaseTypes (mkTxIxPartial, txIxToInt)
 import Cardano.Ledger.Hashes (extractHash, unsafeMakeSafeHash)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
+import Cardano.Wallet.Tools.Wallet
+    ( ProviderSettings
+    , WalletCommand
+    , WalletMount (..)
+    , defaultWalletMount
+    , walletParser
+    , walletSummary
+    , withWalletSettings
+    )
+import Cardano.Wallet.Tools.Wallet.Settings (providerSettingsParser)
 import Codec.Binary.Bech32 qualified as Bech32
 import Data.Aeson qualified as Aeson
 import Data.Bifunctor (first)
@@ -35,49 +54,32 @@ import Data.Text.Encoding (decodeUtf8', encodeUtf8)
 import Data.Text.Encoding qualified as Text (decodeUtf8With)
 import Data.Word (Word64)
 import Numeric (showHex)
-import Options.Applicative
+import OptEnvConf
     ( Parser
-    , ParserResult
     , auto
     , command
-    , defaultPrefs
-    , execParserPure
+    , commands
     , help
-    , helper
-    , hsubparser
-    , info
+    , hidden
     , long
     , many
     , maybeReader
     , metavar
     , option
-    , optional
-    , progDesc
-    , showDefault
-    , some
-    , strArgument
-    , strOption
+    , reader
+    , setting
+    , str
     , value
-    , (<**>)
     )
-import Singular.Registry.ProviderSettings (ProviderSettings (..))
 import Singular.Registry.Wallet (bech32Address)
 import Text.Read (readMaybe)
 import TipBoard.Changes (Change (..), Kind (..), renderKind)
 import TipBoard.Counting (Content (..), Tip (..))
 
-data Provider = Provider
-    { providerUrlOption :: String
-    , providerMagicOption :: Word
-    , providerTokenOption :: Maybe FilePath
-    , providerTimeOption :: Maybe FilePath
-    }
-    deriving stock (Eq, Show)
-
 data Command
     = ShowPolicy Integer
     | Post
-        Provider
+        ProviderSettings
         Integer
         Text
         [(Text, FilePath)]
@@ -85,97 +87,93 @@ data Command
         Text
         FilePath
         Integer
-    | Edit Provider Integer Text FilePath FilePath Integer
-    | HandOver Provider Integer Text Text FilePath Integer
-    | Burn Provider Integer Text FilePath Integer
-    | Read Provider Integer Text
-    | Changes Provider Integer Text Word64
-    | Submit Provider FilePath [FilePath]
+    | Edit ProviderSettings Integer Text FilePath FilePath Integer
+    | HandOver ProviderSettings Integer Text Text FilePath Integer
+    | Burn ProviderSettings Integer Text FilePath Integer
+    | Read ProviderSettings Integer Text
+    | Changes ProviderSettings Integer Text Word64
+    | Wallet WalletCommand
     deriving stock (Eq, Show)
 
-providerParser :: Parser Provider
-providerParser =
-    Provider
-        <$> strOption
-            ( long "koios-url"
-                <> metavar "URL"
-                <> help "the Koios-shaped provider to read from and submit to"
-            )
-        <*> option
-            auto
-            ( long "network-magic"
-                <> metavar "N"
-                <> help "the network magic of the chain"
-            )
-        <*> optional
-            ( strOption
-                ( long "koios-token-file"
-                    <> metavar "FILE"
-                    <> help "a file holding the provider's access token"
-                )
-            )
-        <*> optional
-            ( strOption
-                ( long "network-time"
-                    <> metavar "DIRECTORY"
-                    <> help "the pinned network time files"
-                )
-            )
+-- | How the wallet tree is invoked from the tip board.
+boardMount :: WalletMount
+boardMount =
+    defaultWalletMount{mountInvocation = "tip-board wallet"}
+
+-- | What the tip board is for, in one line.
+boardSummary :: String
+boardSummary =
+    "Post, edit, hand over and burn tips about identifiers, and read them"
 
 feeParser :: Parser Integer
 feeParser =
-    option
-        auto
-        ( long "fee"
-            <> metavar "N"
-            <> help "the fee in lovelace of the tip board whose policy applies"
-        )
+    setting
+        [ option
+        , long "fee"
+        , reader auto
+        , metavar "N"
+        , help "the fee in lovelace of the tip board whose policy applies"
+        ]
 
 aboutParser :: Parser Text
 aboutParser =
-    strOption
-        ( long "about"
-            <> metavar "ID"
-            <> help "the identifier the tips are about"
-        )
+    Text.pack
+        <$> setting
+            [ option
+            , long "about"
+            , reader str
+            , metavar "ID"
+            , help "the identifier the tips are about"
+            ]
 
 bundleParser :: Parser FilePath
 bundleParser =
-    strOption
-        ( long "bundle"
-            <> metavar "OUT"
-            <> help "where the unsigned bundle is written, to be signed offline"
-        )
+    setting
+        [ option
+        , long "bundle"
+        , reader str
+        , metavar "OUT"
+        , help "where the unsigned bundle is written, to be signed offline"
+        ]
 
 tipParser :: Parser Text
 tipParser =
-    strOption
-        ( long "tip"
-            <> metavar "TXIN"
-            <> help "the tip output, as TXID#INDEX"
-        )
+    Text.pack
+        <$> setting
+            [ option
+            , long "tip"
+            , reader str
+            , metavar "TXIN"
+            , help "the tip output, as TXID#INDEX"
+            ]
 
 validForParser :: Parser Integer
 validForParser =
-    option
-        auto
-        ( long "valid-for"
-            <> metavar "SECONDS"
-            <> value 3600
-            <> showDefault
-            <> help "how long the bundle's transaction stays valid"
-        )
+    setting
+        [ option
+        , long "valid-for"
+        , reader auto
+        , metavar "SECONDS"
+        , value 3600
+        , help "how long the bundle's transaction stays valid"
+        ]
 
-outputParser :: Parser (Text, FilePath)
-outputParser =
-    option
-        (maybeReader splitOutput)
-        ( long "output"
-            <> metavar "ADDRESS=FILE"
-            <> help
-                "one tip: the address that holds it and the file holding its content"
-        )
+{- | One tip or more: the first @--output@ is required and shown, the
+others are read the same and not shown again.
+-}
+outputsParser :: Parser [(Text, FilePath)]
+outputsParser = (:) <$> output [] <*> many (output [hidden])
   where
+    output extra =
+        setting $
+            [ option
+            , long "output"
+            , reader (maybeReader splitOutput)
+            , metavar "ADDRESS=FILE"
+            , help
+                "one tip, required, given once for each tip: the address that holds it and the file holding its content"
+            ]
+                <> extra
     splitOutput spelled =
         case break (== '=') spelled of
             (address, '=' : file)
@@ -183,145 +181,130 @@ outputParser =
                     Just (Text.pack address, file)
             _ -> Nothing
 
+-- | A board command that reads the chain, with the shared settings.
+shared :: Parser a -> Parser a
+shared = withWalletSettings boardMount
+
 commandParser :: Parser Command
 commandParser =
-    hsubparser $
-        command
+    commands
+        [ command
             "policy"
-            ( info
-                (ShowPolicy <$> feeParser)
-                (progDesc "print the policy id and script for a fee")
+            "print the policy id and script for a fee"
+            (ShowPolicy <$> feeParser)
+        , command
+            "post"
+            "post tips about an identifier"
+            ( shared $
+                Post
+                    <$> providerSettingsParser
+                    <*> feeParser
+                    <*> aboutParser
+                    <*> outputsParser
+                    <*> setting
+                        [ option
+                        , long "donation"
+                        , reader auto
+                        , metavar "D"
+                        , help "lovelace donated to the treasury"
+                        ]
+                    <*> ( Text.pack
+                            <$> setting
+                                [ option
+                                , long "wallet-address"
+                                , reader str
+                                , metavar "A"
+                                , help
+                                    "the address that funds the post and whose wallet signs it"
+                                ]
+                        )
+                    <*> bundleParser
+                    <*> validForParser
             )
-            <> command
-                "post"
-                ( info
-                    ( Post
-                        <$> providerParser
-                        <*> feeParser
-                        <*> aboutParser
-                        <*> some outputParser
-                        <*> option
-                            auto
-                            ( long "donation"
-                                <> metavar "D"
-                                <> help "lovelace donated to the treasury"
-                            )
-                        <*> strOption
-                            ( long "wallet-address"
-                                <> metavar "A"
-                                <> help "the address that funds the post and whose wallet signs it"
-                            )
-                        <*> bundleParser
-                        <*> validForParser
-                    )
-                    (progDesc "post tips about an identifier")
-                )
-            <> command
-                "edit"
-                ( info
-                    ( Edit
-                        <$> providerParser
-                        <*> feeParser
-                        <*> tipParser
-                        <*> strOption
-                            ( long "content"
-                                <> metavar "FILE"
-                                <> help "the file holding the new content"
-                            )
-                        <*> bundleParser
-                        <*> validForParser
-                    )
-                    (progDesc "replace the content of a tip you hold")
-                )
-            <> command
-                "hand-over"
-                ( info
-                    ( HandOver
-                        <$> providerParser
-                        <*> feeParser
-                        <*> tipParser
-                        <*> strOption
-                            ( long "to"
-                                <> metavar "ADDRESS"
-                                <> help "the address that holds the tip afterwards"
-                            )
-                        <*> bundleParser
-                        <*> validForParser
-                    )
-                    (progDesc "give a tip you hold to another address")
-                )
-            <> command
-                "burn"
-                ( info
-                    ( Burn
-                        <$> providerParser
-                        <*> feeParser
-                        <*> tipParser
-                        <*> bundleParser
-                        <*> validForParser
-                    )
-                    (progDesc "burn a tip you hold")
-                )
-            <> command
-                "read"
-                ( info
-                    (Read <$> providerParser <*> feeParser <*> aboutParser)
-                    ( progDesc
-                        "list the tips about an identifier; the answer is not proved"
-                    )
-                )
-            <> command
-                "changes"
-                ( info
-                    ( Changes
-                        <$> providerParser
-                        <*> feeParser
-                        <*> aboutParser
-                        <*> option
-                            (maybeReader sinceHeight)
-                            ( long "since"
-                                <> metavar "HEIGHT"
-                                <> help "list changes in blocks strictly after this height"
-                            )
-                    )
-                    (progDesc "list what happened to the tips about an identifier")
-                )
-            <> command
-                "submit"
-                ( info
-                    ( Submit
-                        <$> providerParser
-                        <*> strArgument (metavar "BUNDLE")
-                        <*> many
-                            ( strOption
-                                ( long "witnesses"
-                                    <> metavar "FILE"
-                                    <> help "a witness file or a directory of them"
-                                )
-                            )
-                    )
-                    (progDesc "submit a bundle with the witnesses its signers made")
-                )
+        , command
+            "edit"
+            "replace the content of a tip you hold"
+            ( shared $
+                Edit
+                    <$> providerSettingsParser
+                    <*> feeParser
+                    <*> tipParser
+                    <*> setting
+                        [ option
+                        , long "content"
+                        , reader str
+                        , metavar "FILE"
+                        , help "the file holding the new content"
+                        ]
+                    <*> bundleParser
+                    <*> validForParser
+            )
+        , command
+            "hand-over"
+            "give a tip you hold to another address"
+            ( shared $
+                HandOver
+                    <$> providerSettingsParser
+                    <*> feeParser
+                    <*> tipParser
+                    <*> ( Text.pack
+                            <$> setting
+                                [ option
+                                , long "to"
+                                , reader str
+                                , metavar "ADDRESS"
+                                , help "the address that holds the tip afterwards"
+                                ]
+                        )
+                    <*> bundleParser
+                    <*> validForParser
+            )
+        , command
+            "burn"
+            "burn a tip you hold"
+            ( shared $
+                Burn
+                    <$> providerSettingsParser
+                    <*> feeParser
+                    <*> tipParser
+                    <*> bundleParser
+                    <*> validForParser
+            )
+        , command
+            "read"
+            "list the tips about an identifier; the answer is not proved"
+            ( shared $
+                Read
+                    <$> providerSettingsParser
+                    <*> feeParser
+                    <*> aboutParser
+            )
+        , command
+            "changes"
+            "list what happened to the tips about an identifier"
+            ( shared $
+                Changes
+                    <$> providerSettingsParser
+                    <*> feeParser
+                    <*> aboutParser
+                    <*> setting
+                        [ option
+                        , long "since"
+                        , reader (maybeReader sinceHeight)
+                        , metavar "HEIGHT"
+                        , help "list changes in blocks strictly after this height"
+                        ]
+            )
+        , command
+            "wallet"
+            walletSummary
+            (Wallet <$> walletParser boardMount)
+        ]
 
 sinceHeight :: String -> Maybe Word64
 sinceHeight spelled = do
     height <- readMaybe spelled
     if height < maxBound then Just height else Nothing
-
-parseCommand :: [String] -> ParserResult Command
-parseCommand =
-    execParserPure
-        defaultPrefs
-        (info (commandParser <**> helper) (progDesc "the tip board"))
-
-settingsOf :: Provider -> ProviderSettings
-settingsOf provider =
-    ProviderSettings
-        { providerUrl = providerUrlOption provider
-        , providerMagic = fromIntegral (providerMagicOption provider)
-        , providerTokenFile = providerTokenOption provider
-        , providerTimeDirectory = providerTimeOption provider
-        }
 
 parseAddress :: Text -> Either String Addr
 parseAddress given = do

@@ -1,12 +1,13 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createSession, identifier as runIdentifier, runSequence } from './preprod-run.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { compareBoards, kindOfMove, nameOf, parseChangeLines, parseReadLines, selftest } from './journey-lib.mjs';
+import { compareBoards, kindOfMove, nameOf, nodeRefusalOf, nodeRefusalSelftest, parseChangeLines, parseReadLines, selftest } from './journey-lib.mjs';
 
 const hunterWallet = 'hunter-poster';
+const sendRecipient = 'send-recipient';
 const runWallets = ['run-first', 'run-second'];
 const root = resolve(new URL('..', import.meta.url).pathname);
 const corpusPath = process.env.CORPUS ?? join(root, 'simulator/tip-board-corpus.json');
@@ -14,6 +15,7 @@ const corpus = JSON.parse(readFileSync(corpusPath, 'utf8'));
 
 if (process.argv.includes('--selftest')) {
   const report = selftest(corpus);
+  report.problems.push(...nodeRefusalSelftest());
   if (report.problems.length > 0) {
     for (const problem of report.problems) console.error(`SELFTEST FAIL: ${problem}`);
     process.exit(1);
@@ -28,8 +30,8 @@ const need = (name) => {
   return value;
 };
 const TIP_BOARD = need('TIP_BOARD');
+const SINGULAR = need('SINGULAR'); // the provider inspection of a bundle only; the wallet commands are the tip board's
 const FIXTURE = need('TIP_BOARD_FIXTURE');
-const SINGULAR = need('SINGULAR');
 const DEVNET = need('DEVNET');
 const journeyCorpus = JSON.parse(readFileSync(need('JOURNEY_CORPUS'), 'utf8'));
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
@@ -44,8 +46,10 @@ const fail = (line) => {
   console.log(`FAIL: ${line}`);
 };
 
-function run(command, args, input) {
-  const result = spawnSync(command, args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const wallet = (args, input) => run(TIP_BOARD, ['wallet', ...args], input);
+
+function run(command, args, input, env) {
+  const result = spawnSync(command, args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(env ? { env: { ...process.env, ...env } } : {}) });
   if (result.error || result.status === null) throw new Error(`${command} ${args[0] ?? ''} did not run to an exit status: ${result.error ?? result.signal}`);
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -76,15 +80,17 @@ for (const play of plays.filter(expressible)) {
   }
 }
 labels.add(hunterWallet);
+labels.add(sendRecipient);
 for (const label of runWallets) labels.add(label);
 const magic = 42;
 const wallets = new Map();
 for (const label of labels) {
   const vault = join(work, `${label.slice(0, 8)}.vault`);
-  const created = run(SINGULAR, ['wallet', 'create', '--vault', vault, '--network-magic', String(magic), '--passphrase-fd', '0'], passphrase);
+  const created = wallet(['create', '--out', vault, '--network-magic', String(magic), '--work-factor', '10', '--passphrase-fd', '0'], passphrase);
   if (created.status !== 0) throw new Error(`wallet create: ${created.stderr}`);
-  const shown = run(SINGULAR, ['wallet', 'address', '--vault', vault, '--network-magic', String(magic), '--passphrase-fd', '0'], passphrase);
+  const shown = wallet(['address', '--signing-key-vault', vault, '--network-magic', String(magic), '--passphrase-fd', '0'], passphrase);
   if (shown.status !== 0) throw new Error(`wallet address: ${shown.stderr}`);
+  if (shown.stdout.trim() !== created.stdout.trim()) throw new Error(`wallet create printed ${created.stdout.trim()} and wallet address ${shown.stdout.trim()}`);
   wallets.set(label, { vault, address: shown.stdout.trim() });
 }
 const labelOfAddress = new Map([...wallets].map(([label, wallet]) => [wallet.address, label]));
@@ -145,16 +151,18 @@ async function heightOf(identity) {
 
 function sign(bundle, label) {
   const out = fresh('witnesses');
-  const result = run(SINGULAR, ['wallet', 'sign', bundle, '--vault', wallets.get(label).vault, '--passphrase-fd', '0', '--out', out], passphrase);
+  const result = wallet(['sign', bundle, '--signing-key-vault', wallets.get(label).vault, '--passphrase-fd', '0', '--out', out], passphrase);
   return { ...result, out };
 }
 
 function inspect(bundle, name) {
-  const result = run(SINGULAR, ['bundle-check', bundle, ...provider]);
-  if (result.status !== 0) fail(`${name}: Singular's bundle inspection refused the bundle: ${result.stderr.trim().split('\n').slice(-3).join(' | ')}`);
+  const result = wallet(['bundle', 'check', bundle]);
+  if (result.status !== 0) fail(`${name}: the wallet's bundle check refused the bundle: ${result.stderr.trim().split('\n').slice(-3).join(' | ')}`);
+  const inspected = run(SINGULAR, ['bundle-check', bundle, ...provider]);
+  if (inspected.status !== 0) fail(`${name}: Singular's provider inspection refused the bundle: ${inspected.stderr.trim().split('\n').slice(-3).join(' | ')}`);
 }
 
-const submit = (bundle, witnesses) => run(TIP_BOARD, ['submit', bundle, '--witnesses', witnesses, ...provider]);
+const submit = (bundle, witnesses) => wallet(['submit', bundle, '--witnesses', witnesses, ...provider]);
 
 function read(fee, id) {
   const result = run(TIP_BOARD, ['read', ...provider, '--fee', String(fee), '--about', id]);
@@ -329,6 +337,45 @@ async function sequenceStory() {
   await logs.close();
 }
 
+// A payment made with `tip-board wallet send`, read back from the chain through the
+// provider and not from what the command printed.
+async function outputsAt(address) {
+  const response = await fetch(`${settings.providerUrl}/address_utxos`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ _addresses: [address], _extended: true }) });
+  return response.json();
+}
+const lovelaceMadeBy = (rows, identity) => rows.filter((row) => row.tx_hash === identity).reduce((sum, row) => sum + Number(row.value), 0);
+
+async function sendStory() {
+  const sender = wallets.get(hunterWallet);
+  const recipient = wallets.get(sendRecipient);
+  const name = 'wallet send';
+  const before = await outputsAt(recipient.address);
+  const sent = wallet(['send', '--to', `${recipient.address} 7 ada`, '--yes', '--signing-key-vault', sender.vault, '--passphrase-fd', '0', '--confirm-timeout', '300', ...provider], passphrase);
+  if (sent.status !== 0) return fail(`${name}: the payment was refused: ${sent.stderr.trim()}`);
+  const identity = sent.stdout.trim().split(/\s+/).pop();
+  const after = await outputsAt(recipient.address);
+  if (lovelaceMadeBy(before, identity) !== 0 || lovelaceMadeBy(after, 'f'.repeat(64)) !== 0) fail(`${name}: the reading of the chain shows an output of a transaction nobody made`);
+  else if (lovelaceMadeBy(after, identity) !== 7000000) fail(`${name}: the chain shows ${lovelaceMadeBy(after, identity)} lovelace made for the recipient by ${identity}, not 7000000`);
+  else log(`ok   ${name}: transaction ${identity} made 7000000 lovelace for the recipient, read from the chain`);
+}
+
+// A board command given the provider only by the shared variables, or only by the
+// wallet configuration file, reads what the same command reads given the flags.
+function sharedSettingsStory() {
+  const name = 'shared settings';
+  const asked = ['read', '--fee', String(1000000), '--about', runIdentifier];
+  const flags = run(TIP_BOARD, [...asked, ...provider]);
+  const variables = run(TIP_BOARD, asked, undefined, { CWT_KOIOS_URL: settings.providerUrl, CWT_NETWORK_MAGIC: String(settings.networkMagic), ...(settings.networkTimeDirectory ? { CWT_NETWORK_TIME: settings.networkTimeDirectory } : {}) });
+  const file = fresh('wallet-config.yaml');
+  writeFileSync(file, [`koios-url: ${settings.providerUrl}`, `network-magic: ${settings.networkMagic}`, ...(settings.networkTimeDirectory ? [`network-time: ${settings.networkTimeDirectory}`] : [])].join('\n') + '\n');
+  const configured = run(TIP_BOARD, [...asked, '--wallet-config', file]);
+  if (flags.status !== 0 || flags.stdout.trim() === '') return fail(`${name}: the read with flags gave nothing to compare: ${flags.stderr.trim()}`);
+  for (const [how, result] of [['variables', variables], ['configuration file', configured]]) {
+    if (result.status !== 0 || result.stdout !== flags.stdout) fail(`${name}: the read given the provider by ${how} differs from the read given flags: exit ${result.status}, ${result.stderr.trim()}`);
+    else log(`ok   ${name}: the read given the provider by ${how} equals the read given flags (${flags.stdout.trim().split('\n').length} tips)`);
+  }
+}
+
 function runAsync(command, args) {
   return new Promise((accept, reject) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -448,7 +495,7 @@ async function fixtureStory(storySlug, kind) {
   if (kind === 'bundled') inspect(bundle, name);
   const signed = sign(bundle, out.holder);
   if (signed.status !== 0) return fail(`${name}: the holder's vault could not sign: ${signed.stderr.trim()}`);
-  const sent = kind === 'underpaid' ? run(SINGULAR, ['submit', bundle, '--witnesses', signed.out, ...provider]) : submit(bundle, signed.out);
+  const sent = submit(bundle, signed.out);
   const identity = bundleIdentity(bundle);
   const shape = (position) => {
     const described = run(FIXTURE, ['shape', ...provider, '--fee', String(fee), '--about', id, '--tip', `${identity}#${position}`]);
@@ -457,9 +504,34 @@ async function fixtureStory(storySlug, kind) {
   const tips = read(fee, id).map((line) => ({ ref: 0, holder: labelOfAddress.get(line.address), name: out.name, content: line.content, txin: line.txin }));
   if (kind === 'underpaid') {
     if (cell.m.donation !== fee - 1) fail(`${name}: the fixture donates ${fee - 1}, the model's step donates ${cell.m.donation}`);
+    // The submission is `tip-board wallet submit`'s and so is its status: the transaction reached the
+    // facade and the wallet states that it does not know the outcome (status 15, the entry sent-unknown).
+    // What the node said is read from the development chain's own record of its exchanges: the
+    // submission of this transaction to the actual node, refused with the policy's failure. An answer
+    // of the facade that never reached the node (a source failure) is no word of the node and fails.
+    const receiptOf = (result) => {
+      try {
+        return JSON.parse(result.stdout);
+      } catch {
+        return {};
+      }
+    };
+    const refusal = receiptOf(sent);
+    const recorded = readFileSync(join(settings.independentSourceDirectory, 'independent-facade-sources.jsonl'), 'utf8')
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line));
+    const nodeSaid = nodeRefusalOf(recorded, identity);
+    const noWitnesses = fresh('no-witnesses');
+    mkdirSync(noWitnesses);
+    const before = submit(bundle, noWitnesses);
+    const beforeEntry = receiptOf(before).transactions?.[0];
     if (sent.status === 0) fail(`${name}: the chain accepted an underpaid post`);
-    else if (!sent.stdout.includes('PlutusFailure')) fail(`${name}: the chain refused the underpaid post, but not by failing the policy: ${sent.stdout.slice(0, 600)}`);
-    else log(`ok   ${name}: the ledger refuses the underpaid post because the policy script fails`);
+    else if (sent.status !== 15 || refusal.transactions?.[0]?.outcome !== 'sent-unknown') fail(`${name}: the submission under test did not end as a sent transaction of unknown outcome: status ${sent.status}, ${sent.stdout.slice(0, 400)}`);
+    else if (nodeSaid.length === 0) fail(`${name}: the development chain records no submission of this transaction to the node: ${JSON.stringify(recorded.filter((exchange) => exchange.path === '/api/v1/submittx').map((exchange) => exchange.source)).slice(0, 600)}`);
+    else if (!nodeSaid.some((answer) => answer.includes('PlutusFailure'))) fail(`${name}: the node refused the underpaid post, but not by failing the policy: ${nodeSaid.join(' | ').slice(0, 600)}`);
+    else if (before.status !== 10 || beforeEntry?.outcome !== 'not-sent') fail(`${name}: a submission that stops before sending is not told apart from one that was sent: status ${before.status}, ${before.stdout.slice(0, 400)}`);
+    else log(`ok   ${name}: tip-board wallet submit sent the underpaid post (status 15, sent-unknown) and the node's own record says it refused it by failing the policy; without witnesses it stops before sending (status 10, not-sent)`);
     const comparison = compareBoards(tips, corpus.boards[cell.b]);
     if (!comparison.ok) fail(`${name}: the read shows tips after a refused post`);
     else log(`ok   ${name}: the read equals the model's board (${comparison.expected.length} tips)`);
@@ -491,6 +563,8 @@ if (!only || only.includes('fixtures')) {
 
 if (!only || only.includes('hunter')) await hunterStories();
 if (!only || only.includes('sequence')) await sequenceStory();
+if (!only || only.includes('send')) await sendStory();
+if (!only || only.includes('shared')) sharedSettingsStory();
 
 await shutdown();
 console.log(failures.length > 0 ? `\nJOURNEY FAIL: ${failures.length} failures` : `\nJOURNEY PASS: ${selected.length} stories and forks`);

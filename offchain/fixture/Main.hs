@@ -19,30 +19,31 @@ import Cardano.Ledger.Mary.Value
 import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
 import Cardano.Tx.Build qualified as Tx
 import Cardano.Tx.Ledger (ConwayTx)
+import Cardano.Wallet.Tools.Wallet
+    ( ProviderSettings (..)
+    , withWalletSettings
+    )
+import Cardano.Wallet.Tools.Wallet.Settings (providerSettingsParser)
 import Control.Tracer (nullTracer)
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Lens.Micro ((^.))
-import Options.Applicative
+import OptEnvConf
     ( Parser
     , auto
     , command
-    , defaultPrefs
-    , execParser
-    , execParserPure
-    , handleParseResult
+    , commands
     , help
-    , helper
-    , hsubparser
-    , info
     , long
     , metavar
     , option
-    , progDesc
-    , strOption
-    , (<**>)
+    , reader
+    , runParser
+    , setting
+    , str
     )
 import PlutusCore.Data qualified as Plutus
 import PlutusTx.Builtins.Internal (BuiltinData (..))
@@ -52,7 +53,7 @@ import Singular.Registry.LedgerProvider
     ( OutputQuery (..)
     , Session (..)
     )
-import Singular.Registry.ProviderSettings (ProviderSettings (..))
+import Singular.Registry.ProviderSettings qualified as Singular
 import Singular.Registry.SessionIO (parameters, withLatest)
 import Singular.Registry.Terminal (withReads)
 import Singular.State.Assemble
@@ -62,22 +63,16 @@ import Singular.State.Assemble
     , findPayer
     , windowFromTip
     )
-import System.Environment (getArgs)
 import System.Exit (die)
 import TipBoard.AssetName (tipAssetName)
 import TipBoard.Bundle (bundleOf, enterpriseOf, writeBundle)
 import TipBoard.Counting (holdsUnits)
-import TipBoard.Options
-    ( Provider
-    , parseAddress
-    , parseTxIn
-    , providerParser
-    , settingsOf
-    )
+import TipBoard.Identity (boardVersion)
+import TipBoard.Options (boardMount, parseAddress, parseTxIn)
 import TipBoard.Policy (Policy (..), renderPolicyRefusal, tipPolicy)
 
 data Fixture = Fixture
-    { fixtureProvider :: Provider
+    { fixtureProvider :: ProviderSettings
     , fixtureFee :: Integer
     , fixtureAbout :: Text
     , fixtureWallet :: Text
@@ -89,58 +84,71 @@ data Kind
     = Bundled Text FilePath
     | Underpaid Text FilePath
 
-fixtureParser :: Parser Fixture
-fixtureParser =
-    hsubparser $
-        command
+-- | What the fixture program was asked to do.
+data Action
+    = Build Fixture
+    | Describe ProviderSettings Integer Text Text
+
+actionParser :: Parser Action
+actionParser =
+    commands
+        [ command
             "bundled"
-            ( info
-                ( common
+            "one output holding two tip units with a datum, one holding a unit with none"
+            ( shared . fmap Build $
+                common
                     <*> ( Bundled
-                            <$> strOption
-                                ( long "holder"
-                                    <> metavar "ADDRESS"
-                                    <> help "who holds the bundled output"
-                                )
-                            <*> strOption
-                                ( long "content"
-                                    <> metavar "FILE"
-                                    <> help "the datum of the bundled output"
-                                )
+                            <$> textOption "holder" "ADDRESS" "who holds the bundled output"
+                            <*> fileOption "content" "FILE" "the datum of the bundled output"
                         )
-                )
-                ( progDesc
-                    "one output holding two tip units with a datum, one holding a unit with none"
-                )
             )
-            <> command
-                "underpaid"
-                ( info
-                    ( common
-                        <*> ( Underpaid
-                                <$> strOption
-                                    (long "holder" <> metavar "ADDRESS" <> help "who holds the tip")
-                                <*> strOption
-                                    (long "content" <> metavar "FILE" <> help "the datum of the tip")
-                            )
-                    )
-                    ( progDesc
-                        "a one-tip post donating one lovelace less than the fee, built with fixed execution units"
-                    )
-                )
+        , command
+            "underpaid"
+            "a one-tip post donating one lovelace less than the fee, built with fixed execution units"
+            ( shared . fmap Build $
+                common
+                    <*> ( Underpaid
+                            <$> textOption "holder" "ADDRESS" "who holds the tip"
+                            <*> fileOption "content" "FILE" "the datum of the tip"
+                        )
+            )
+        , command
+            "shape"
+            "what one output holds of the tip asset: its units and its datum"
+            ( shared $
+                Describe
+                    <$> providerSettingsParser
+                    <*> feeOption
+                    <*> textOption "about" "ID" "the identifier"
+                    <*> textOption "tip" "TXID#INDEX" "the output to describe"
+            )
+        ]
   where
+    shared = withWalletSettings boardMount
+    feeOption =
+        setting
+            [option, long "fee", reader auto, metavar "N", help "the fee"]
     common =
         Fixture
-            <$> providerParser
-            <*> option auto (long "fee" <> metavar "N" <> help "the fee")
-            <*> strOption (long "about" <> metavar "ID" <> help "the identifier")
-            <*> strOption
-                ( long "wallet-address"
-                    <> metavar "A"
-                    <> help "the funding and signing wallet"
-                )
-            <*> strOption
-                (long "bundle" <> metavar "OUT" <> help "where the bundle is written")
+            <$> providerSettingsParser
+            <*> feeOption
+            <*> textOption "about" "ID" "the identifier"
+            <*> textOption "wallet-address" "A" "the funding and signing wallet"
+            <*> fileOption "bundle" "OUT" "where the bundle is written"
+
+textOption :: String -> String -> String -> Parser Text
+textOption flag variable description =
+    Text.pack <$> fileOption flag variable description
+
+fileOption :: String -> String -> String -> Parser String
+fileOption flag variable description =
+    setting
+        [ option
+        , long flag
+        , reader str
+        , metavar variable
+        , help description
+        ]
 
 unitRedeemer :: BuiltinData
 unitRedeemer = BuiltinData (Plutus.Constr 0 [])
@@ -163,37 +171,20 @@ fixedEvaluation tx =
     in  pure (Map.map (const (Right fixedUnits)) redeemers)
 
 main :: IO ()
-main = do
-    arguments <- getArgs
-    case arguments of
-        "shape" : rest -> describeOutput rest
-        _ -> buildFixture
+main =
+    runParser
+        boardVersion
+        "the tip board fixtures of the journey"
+        actionParser
+        >>= \case
+            Build fixture -> buildFixture fixture
+            Describe provider fee about tip -> describeOutput provider fee about tip
 
-describeOutput :: [String] -> IO ()
-describeOutput arguments = do
-    (provider, fee, about, tip) <-
-        handleParseResult
-            ( execParserPure
-                defaultPrefs
-                ( info
-                    ( ( (,,,)
-                            <$> providerParser
-                            <*> option auto (long "fee" <> metavar "N" <> help "the fee")
-                            <*> strOption (long "about" <> metavar "ID" <> help "the identifier")
-                            <*> strOption
-                                (long "tip" <> metavar "TXID#INDEX" <> help "the output to describe")
-                      )
-                        <**> helper
-                    )
-                    ( progDesc
-                        "what one output holds of the tip asset: its units and its datum"
-                    )
-                )
-                arguments
-            )
+describeOutput :: ProviderSettings -> Integer -> Text -> Text -> IO ()
+describeOutput provider fee about tip = do
     policy <- either (die . renderPolicyRefusal) pure (tipPolicy fee)
     reference <- either die pure (parseTxIn tip)
-    answer <- withReads nullTracer nullTracer (settingsOf provider) $ \capabilities ->
+    answer <- withReads nullTracer nullTracer (registrySettings provider) $ \capabilities ->
         withLatest (capReads capabilities) $ \session -> outputs session (AtTxIn reference)
     case answer of
         Right evidenced | [(_, output)] <- value evidenced -> do
@@ -207,21 +198,25 @@ describeOutput arguments = do
                 Datum _ -> "datum inline"
         _ -> die "the output is not live"
 
-buildFixture :: IO ()
-buildFixture = do
-    fixture <-
-        execParser
-            ( info
-                (fixtureParser <**> helper)
-                (progDesc "the tip board fixtures of the journey")
-            )
+-- | The settings the registry library opens its reads from.
+registrySettings :: ProviderSettings -> Singular.ProviderSettings
+registrySettings provider =
+    Singular.ProviderSettings
+        { Singular.providerUrl = koiosUrl provider
+        , Singular.providerMagic = fromIntegral (koiosMagic provider)
+        , Singular.providerTokenFile = koiosTokenFile provider
+        , Singular.providerTimeDirectory = koiosNetworkTime provider
+        }
+
+buildFixture :: Fixture -> IO ()
+buildFixture fixture = do
     policy <-
         either
             (die . renderPolicyRefusal)
             pure
             (tipPolicy (fixtureFee fixture))
     wallet <- either die pure (parseAddress (fixtureWallet fixture))
-    let settings = settingsOf (fixtureProvider fixture)
+    let settings = registrySettings (fixtureProvider fixture)
     built <- withReads nullTracer nullTracer settings $ \capabilities ->
         withLatest (capReads capabilities) $ \session ->
             case fixtureKind fixture of
@@ -259,7 +254,7 @@ buildFixture = do
             (enterpriseOf wallet)
     let bundle =
             bundleOf
-                (providerMagic settings)
+                (koiosMagic (fixtureProvider fixture))
                 "tip-board-fixture"
                 signer
                 ["a fixture built outside the tool"]

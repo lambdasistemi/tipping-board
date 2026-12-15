@@ -98,3 +98,33 @@ export function selftest(corpus) {
   if (mutated < identical) problems.push('fewer mutants than boards');
   return { problems, identical, mutated, multi };
 }
+
+// The development chain records every exchange it has (independent-facade-sources.jsonl, one
+// JSON value per line). What the node itself said of a transaction it was given is the exchange
+// of that transaction whose source is an actual node submission; an answer of the facade that
+// never reached the node (a source failure) is no word of the node.
+export function nodeRefusalOf(exchanges, identity) {
+  return exchanges
+    .filter((exchange) => exchange.path === '/api/v1/submittx' && exchange.status === 400)
+    .filter((exchange) => exchange.source?.kind === 'actual-node-submission' && exchange.source.transactionId === identity)
+    .map((exchange) => String(exchange.source.result));
+}
+
+export function nodeRefusalSelftest() {
+  const problems = [];
+  const identity = 'a'.repeat(64);
+  const node = { path: '/api/v1/submittx', status: 400, source: { kind: 'actual-node-submission', transactionId: identity, result: 'ApplyTxError PlutusFailure' } };
+  const cases = [
+    ['the node refused this transaction', [node], 1],
+    ['the facade failed before the node and said so', [{ path: '/api/v1/submittx', status: 400, source: null }], 0],
+    ['the node refused another transaction', [{ ...node, source: { ...node.source, transactionId: 'b'.repeat(64) } }], 0],
+    ['the node accepted it', [{ ...node, status: 200 }], 0],
+    ['an exchange on another path', [{ ...node, path: '/api/v1/tx_info' }], 0],
+    ['nothing was recorded', [], 0],
+  ];
+  for (const [label, exchanges, found] of cases) {
+    const got = nodeRefusalOf(exchanges, identity).length;
+    if (got !== found) problems.push(`${label}: ${got} refusals found, ${found} expected`);
+  }
+  return problems;
+}

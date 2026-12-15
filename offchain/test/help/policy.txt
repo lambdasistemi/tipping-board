@@ -1,0 +1,11 @@
+Usage: tip-board policy --fee N
+
+print the policy id and script for a fee
+
+Available settings:
+  Show this help text
+  switch: -h|--help
+
+  the fee in lovelace of the tip board whose policy applies
+  option: --fee N
+

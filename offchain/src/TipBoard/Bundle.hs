@@ -12,12 +12,7 @@ import Cardano.Ledger.Credential
     , StakeReference (..)
     )
 import Cardano.Tx.Ledger (ConwayTx)
-import Data.ByteString qualified as BS
-import Data.List.NonEmpty (NonEmpty (..))
-import Data.Text (Text)
-import Data.Text qualified as Text
-import Data.Word (Word32)
-import Singular.Registry.Bundle
+import Cardano.Wallet.Tools.Ledger.Bundle
     ( Bundle (..)
     , BundleTransaction (..)
     , bodyDeadline
@@ -25,8 +20,13 @@ import Singular.Registry.Bundle
     , checkBundle
     , encodeBundle
     , renderBundleRefusal
-    , transactionEnvelope
     )
+import Cardano.Wallet.Tools.Ledger.Envelope (transactionEnvelope)
+import Data.ByteString qualified as BS
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Data.Word (Word32)
 import Singular.Registry.Wallet (bech32Address)
 
 type BundleRefusalText = String

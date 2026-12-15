@@ -1,20 +1,9 @@
 module Main (main) where
 
-import Options.Applicative
-    ( customExecParser
-    , helper
-    , info
-    , prefs
-    , progDesc
-    , showHelpOnEmpty
-    , (<**>)
-    )
+import OptEnvConf (runParser)
 import TipBoard.Command (run)
-import TipBoard.Options (commandParser)
+import TipBoard.Identity (boardVersion)
+import TipBoard.Options (boardSummary, commandParser)
 
 main :: IO ()
-main =
-    customExecParser
-        (prefs showHelpOnEmpty)
-        (info (commandParser <**> helper) (progDesc "the tip board"))
-        >>= run
+main = runParser boardVersion boardSummary commandParser >>= run

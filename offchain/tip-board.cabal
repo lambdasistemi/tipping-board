@@ -1,6 +1,6 @@
 cabal-version: 3.4
 name:          tip-board
-version:       0.0.0
+version:       1.0.0.0
 synopsis:      The tip board command-line tool
 description:
   Post, edit, hand over and burn tips about identifiers, and read them, on Cardano.
@@ -35,12 +35,15 @@ library
     TipBoard.Bundle
     TipBoard.Changes
     TipBoard.Command
+    TipBoard.Identity
     TipBoard.Options
     TipBoard.Counting
     TipBoard.Policy
     TipBoard.Read
     TipBoard.Transaction
 
+  other-modules:    Paths_tip_board
+  autogen-modules:  Paths_tip_board
   build-depends:
     , aeson
     , base                                  >=4.14 && <5
@@ -53,17 +56,18 @@ library
     , cardano-ledger-core
     , cardano-ledger-mary
     , cardano-tx-tools:tx-build
+    , cardano-wallet-tools:ledger
+    , cardano-wallet-tools:wallet
     , containers
     , contra-tracer
     , file-embed
     , microlens
-    , optparse-applicative
+    , opt-env-conf
     , plutus-core
     , plutus-tx
     , singular-ledger-provider
     , singular-registry
     , singular-registry:koios-http
-    , singular-registry:registry-cli
     , text
 
 executable tip-board
@@ -73,7 +77,7 @@ executable tip-board
   main-is:          Main.hs
   build-depends:
     , base
-    , optparse-applicative
+    , opt-env-conf
     , tip-board
 
 executable tip-board-fixture
@@ -90,10 +94,11 @@ executable tip-board-fixture
     , cardano-ledger-conway
     , cardano-ledger-mary
     , cardano-tx-tools:tx-build
+    , cardano-wallet-tools:wallet
     , containers
     , contra-tracer
     , microlens
-    , optparse-applicative
+    , opt-env-conf
     , plutus-core
     , plutus-tx
     , singular-ledger-provider
@@ -108,6 +113,7 @@ test-suite unit-tests
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test
   main-is:          Main.hs
+  other-modules:    MountSpec
   build-depends:
     , base
     , base16-bytestring
@@ -117,10 +123,15 @@ test-suite unit-tests
     , cardano-ledger-core
     , cardano-ledger-conway
     , cardano-ledger-mary
+    , cardano-wallet-tools:ledger
+    , cardano-wallet-tools:wallet
     , containers
+    , directory
+    , filepath
     , hspec
     , microlens
-    , optparse-applicative
+    , opt-env-conf
+    , process
     , plutus-core
     , QuickCheck
     , singular-ledger-provider

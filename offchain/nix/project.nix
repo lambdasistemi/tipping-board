@@ -47,7 +47,10 @@ let
             singular-registry
             singular-ledger-provider
             koios-ledger-provider
-            optparse-applicative
+            cardano-wallet-tools
+            cardano-wallet-tools.components.sublibs.ledger
+            cardano-wallet-tools.components.sublibs.wallet
+            opt-env-conf
             hspec
             QuickCheck
             file-embed
